@@ -10,7 +10,17 @@
 
 insert into wellness_private.app_settings (key, value) values ('comissao_sinal_percent', '0') on conflict (key) do nothing;
 
-create table public.payment_accounts (
+-- Pode ser rodado de novo (se já foi aplicado antes, não duplica nada). Se existir uma tabela "payment_accounts" de outra
+-- origem, com outro formato, para aqui com aviso em vez de misturar.
+do $chk$
+begin
+ if to_regclass('public.payment_accounts') is not null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'payment_accounts' and column_name = 'account_id') then
+  raise exception 'Já existe uma tabela payment_accounts com outro formato. Fale com o desenvolvedor antes de continuar.'; end if;
+ if to_regclass('public.payments') is not null and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'payments' and column_name = 'appointment_id') then
+  raise exception 'Já existe uma tabela payments com outro formato. Fale com o desenvolvedor antes de continuar.'; end if;
+end $chk$;
+
+create table if not exists public.payment_accounts (
  professional_id uuid primary key references public.profiles(id) on delete cascade,
  provider text not null check (provider in ('mercadopago','asaas')),
  account_id text not null check (char_length(account_id) between 1 and 80),
@@ -19,7 +29,7 @@ create table public.payment_accounts (
  updated_at timestamptz not null default now()
 );
 -- Chaves do provedor (só a Edge Function, com a chave de serviço, lê).
-create table wellness_private.payment_secrets (
+create table if not exists wellness_private.payment_secrets (
  professional_id uuid primary key references public.profiles(id) on delete cascade,
  provider text not null,
  access_token text not null,
@@ -27,13 +37,13 @@ create table wellness_private.payment_secrets (
  expires_at timestamptz,
  updated_at timestamptz not null default now()
 );
-create table wellness_private.payment_oauth_states (
+create table if not exists wellness_private.payment_oauth_states (
  state text primary key check (char_length(state) between 32 and 128),
  professional_id uuid not null references public.profiles(id) on delete cascade,
  provider text not null,
  created_at timestamptz not null default now()
 );
-create table public.payments (
+create table if not exists public.payments (
  id uuid primary key default gen_random_uuid(),
  appointment_id uuid not null references public.appointments(id) on delete cascade,
  professional_id uuid not null references public.profiles(id) on delete cascade,
@@ -49,8 +59,8 @@ create table public.payments (
  paid_at timestamptz,
  updated_at timestamptz not null default now()
 );
-create index payments_appointment on public.payments(appointment_id, created_at desc);
-create unique index payments_provider_payment on public.payments(provider, provider_payment_id) where provider_payment_id is not null;
+create index if not exists payments_appointment on public.payments(appointment_id, created_at desc);
+create unique index if not exists payments_provider_payment on public.payments(provider, provider_payment_id) where provider_payment_id is not null;
 alter table public.payment_accounts enable row level security;
 alter table public.payments enable row level security;
 alter table wellness_private.payment_secrets enable row level security;
