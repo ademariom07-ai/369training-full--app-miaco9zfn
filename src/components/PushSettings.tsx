@@ -28,7 +28,7 @@ export default function PushSettings({role}:{role:'aluno'|'profissional'|'admin'
     {items.filter(([,,show])=>show).map(([k,label])=><label key={k} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={!!prefs[k]} onChange={e=>void setPref(k,e.target.checked)}/>{label}</label>)}
     {role==='aluno'&&<label className="block text-sm font-semibold">Lembrete do treino do dia<select className="mt-1 block w-full max-w-xs rounded-md border p-2 text-sm" value={prefs.treino_hora??''} onChange={e=>void setPref('treino_hora',e.target.value===''?null:Number(e.target.value))}>
      <option value="">Não lembrar</option>{Array.from({length:18},(_,i)=>i+5).map(h=><option key={h} value={h}>Às {h}h (se ainda não registrou o treino)</option>)}</select></label>}
-   </fieldset>}
+   <p className="text-sm text-[#626274]">Avisos da agenda (novo agendamento, confirmação, cancelamento e lembretes 24h e 1h antes do atendimento) chegam sempre que as notificações estiverem ativas.</p></fieldset>}
   </>}
   {error&&<p role="alert" className="text-sm">{error}</p>}{notice&&<p role="status" className="text-sm font-semibold">{notice}</p>}
  </section>
