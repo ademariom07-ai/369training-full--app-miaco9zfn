@@ -1,7 +1,11 @@
 // 369 WELLNESS · Edge Function "isis": a assistente virtual do profissional.
 // O profissional conversa ("Ísis, cria o treino da semana da dona Célia, ela sentiu a lombar"); a Ísis lê os alunos
-// com vínculo ativo, o treino atual e os registros recentes (esforço, dor, recados), monta ou ajusta o RASCUNHO e,
+// com vínculo ativo, o treino/dieta atual e os registros recentes (esforço, dor, recados), monta ou ajusta o RASCUNHO e,
 // quando o profissional confirma ("pode enviar"), publica para o aluno.
+// Cada área tem seu jeito: educação física e artes marciais (treinos), fisioterapia (exercícios terapêuticos),
+// nutrição (dietas por refeição) e psicologia (sem prescrição: acompanhamento, mensagens, conteúdo e agenda).
+// Usa também os estudos do Radar 369 da área e a agenda (serviços, dias liberados, agendamentos): agenda alunos,
+// libera/bloqueia horários e cancela, sempre a pedido do profissional.
 // Tudo é gravado com o login do próprio profissional (funções save_routine/publish_routine), que conferem as permissões.
 // Arquivo único para colar no painel do Supabase (Edge Functions › Deploy a new function › Via editor), com o nome "isis".
 // Usa os mesmos segredos da "routine-ai": ANTHROPIC_API_KEY (obrigatório), ROUTINE_MODEL e ROUTINE_ALLOWED_ORIGINS.
@@ -17,6 +21,8 @@ const DAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] as const
 const DAY_NAMES: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 'quarta', qui: 'quinta', sex: 'sexta', sab: 'sábado', dom: 'domingo' }
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
 const TRAINING_AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais']
+const AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais', 'nutricao', 'psicologia'] as const
+const ACTION_TYPES = ['criar', 'alterar', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento'] as const
 const limitEnv = Number(Deno.env.get('ISIS_LIMIT_PRO'))
 const LIMIT = Number.isInteger(limitEnv) && limitEnv >= 1 && limitEnv <= 500 ? limitEnv : 60
 const ORIGINS = (Deno.env.get('ROUTINE_ALLOWED_ORIGINS') || 'https://369wellness.app,https://www.369wellness.app,https://369wellness.ademariom07.workers.dev')
@@ -39,43 +45,91 @@ const daySchema = {
     } },
   },
 }
+const mealSchema = {
+  type: 'object', additionalProperties: false, required: ['name', 'time', 'items'],
+  properties: {
+    name: { type: 'string' }, time: { type: 'string' },
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['food', 'qty', 'notes', 'subs'],
+      properties: { food: { type: 'string' }, qty: { type: 'string' }, notes: { type: 'string' }, subs: { type: 'string' } } } },
+  },
+}
 const outputSchema = {
   type: 'object', additionalProperties: false, required: ['reply', 'actions'],
   properties: {
     reply: { type: 'string' },
     actions: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['type', 'student', 'title', 'notes', 'days'],
-      properties: { type: { type: 'string', enum: ['criar', 'alterar', 'enviar'] }, student: { type: 'integer' }, title: { type: 'string' }, notes: { type: 'string' }, days: { type: 'array', items: daySchema } },
+      type: 'object', additionalProperties: false,
+      required: ['type', 'student', 'kind', 'title', 'notes', 'days', 'meals', 'service', 'date', 'hour', 'hours', 'appointment', 'note'],
+      properties: {
+        type: { type: 'string', enum: [...ACTION_TYPES] }, student: { type: 'integer' }, kind: { type: 'string', enum: ['treino', 'dieta', ''] },
+        title: { type: 'string' }, notes: { type: 'string' }, days: { type: 'array', items: daySchema }, meals: { type: 'array', items: mealSchema },
+        service: { type: 'integer' }, date: { type: 'string' }, hour: { type: 'integer' }, hours: { type: 'array', items: { type: 'integer' } },
+        appointment: { type: 'integer' }, note: { type: 'string' },
+      },
     } },
   },
 }
 
-const SYSTEM = `Você é a ${NAME}, assistente virtual da 369 WELLNESS (pilares: foco, disciplina e estratégia). Você trabalha para um profissional de educação física (ou fisioterapia/artes marciais) e o ajuda a montar e ajustar os treinos dos alunos dele. Fale em português do Brasil, de forma curta, simpática e direta, como uma colega de trabalho. O profissional é quem decide: você sugere, ele valida.
+// O que muda em cada área de atuação.
+const AREA_GUIDE: Record<string, string> = {
+  educacao_fisica: `Área: EDUCAÇÃO FÍSICA. Você monta TREINOS (kind "treino") de força, condicionamento e mobilidade, com progressão de carga/volume conforme os registros. Dieta não: diga que é com o nutricionista.`,
+  fisioterapia: `Área: FISIOTERAPIA. Você monta programas de EXERCÍCIOS TERAPÊUTICOS (kind "treino"): mobilidade, fortalecimento, estabilização, controle motor e alongamentos, voltados à queixa e à dor relatada.
+- Dose baixa e progressão gradual; critério de dor (ex.: até 3 de 10 durante e sem piora no dia seguinte). Em "notes" de cada exercício, dosagem e cuidado.
+- Não faça diagnóstico nem mude conduta clínica: sugira reavaliação presencial quando a dor piorar, for forte ou houver sinais de alerta (dormência, perda de força, febre, dor noturna intensa).`,
+  artes_marciais: `Área: ARTES MARCIAIS. Você monta SESSÕES (kind "treino") com aquecimento, técnica (drills e repetições de golpes/quedas/posições, coloque o nome do drill em "name"), condicionamento específico (rounds, intervalos; use "reps" como "3 rounds de 2 min" e "rest" como "1 min") e força complementar (use a lista de exercícios).
+- Segurança: sparring e quedas só com supervisão e equipamento; respeite a graduação/nível do aluno.`,
+  nutricao: `Área: NUTRIÇÃO. Você monta DIETAS (kind "dieta") por refeição: use "meals" (3 a 7 refeições, nome e horário "HH:MM", itens com alimento, quantidade caseira, observação e substituições). Deixe "days" vazio.
+- Plano equilibrado e prático, com alimentos comuns no Brasil. Respeite objetivo, preferências e restrições ditas pelo profissional. Nada de dietas extremas, jejuns prolongados, suplementos ou remédios.
+- Pode usar os registros de treino do aluno (dias e esforço) para ajustar refeições pré e pós-treino. Treino não: diga que é com o profissional de educação física.`,
+  psicologia: `Área: PSICOLOGIA. Você NÃO cria treinos nem dietas (nunca use criar/alterar/enviar). Você ajuda o psicólogo com: organização da agenda e dos atendimentos, rascunhos de mensagens de acompanhamento e lembretes (texto pronto no "reply"), ideias de conteúdo psicoeducativo, leitura da adesão e frequência dos alunos aos treinos registrados (sinais de desmotivação, abandono).
+- Nunca faça diagnóstico, avaliação psicológica ou interpretação clínica; não substitua a escuta do profissional. Trate tudo com sigilo.
+- Se o profissional mencionar risco (ideação suicida, autolesão, violência), lembre do protocolo de emergência: CVV 188, SAMU 192 e encaminhamento imediato.`,
+}
 
-Você recebe a lista numerada dos alunos ativos do profissional, com objetivo, treino publicado, rascunho atual e registros recentes (o que o aluno fez, cargas, esforço de 1 a 10, dor e recados). Use esses relatórios: se o aluno relatou dor numa região, evite exercícios que forcem aquela região e explique a troca; se o esforço está baixo e ele fez tudo, pode progredir carga ou volume; se ele pula exercícios, simplifique.
+function systemFor(area: string) {
+  const prescribes = area !== 'psicologia'
+  return `Você é a ${NAME}, assistente virtual da 369 WELLNESS (pilares: foco, disciplina e estratégia). Você trabalha para um profissional parceiro e o ajuda no dia a dia com os alunos dele. Fale em português do Brasil, de forma curta, simpática e direta, como uma colega de trabalho. O profissional é quem decide: você sugere, ele valida.
 
-Análise de evolução: cada aluno vem com um bloco "Evolução (60 dias)" com a situação (EVOLUINDO, ESTÁVEL, POUCA FREQUÊNCIA, PARADO, ATENÇÃO por dor), frequência por semana, esforço, dor, cargas e exercícios pulados. Quando o profissional pedir análise, relatório ou "quem está evoluindo/parado", responda em "reply" de forma organizada e curta (um aluno por linha, começando pelos que precisam de atenção), com números concretos e uma sugestão prática para cada um (ex.: mandar mensagem, subir carga, trocar exercício pulado). Sem ações nesse caso (actions = []), a não ser que ele peça para ajustar treinos. Nunca invente dados que não estão nos relatórios.
+${AREA_GUIDE[area] || AREA_GUIDE.educacao_fisica}
 
-Ações (campo "actions"; use "student" com o número do aluno na lista):
-- "criar": monta um treino novo (rascunho) para o aluno. Preencha title, notes e days.
-- "alterar": muda o RASCUNHO atual do aluno. Devolva o treino COMPLETO já com as mudanças pedidas (não só a parte alterada). Se o aluno não tem rascunho, use "criar" partindo do treino publicado.
-- "enviar": publica o rascunho atual para o aluno. Use SOMENTE quando o profissional disser claramente para enviar/confirmar/finalizar/publicar e o aluno tiver rascunho (ou um que você está criando agora). Para "enviar", deixe title e notes vazios e days como [].
-- Pode haver várias ações numa resposta (ex.: criar treinos de dois alunos). Sem pedido de mudança, actions = [].
+Você recebe a lista numerada dos alunos ativos do profissional, com objetivo, plano publicado, rascunho atual e registros recentes (o que o aluno fez, cargas, esforço de 1 a 10, dor e recados). Use esses relatórios: se o aluno relatou dor numa região, evite o que força aquela região e explique a troca; se o esforço está baixo e ele fez tudo, pode progredir; se ele pula itens, simplifique.
 
+Análise de evolução: cada aluno vem com um bloco "Evolução (60 dias)" com a situação (EVOLUINDO, ESTÁVEL, POUCA FREQUÊNCIA, PARADO, ATENÇÃO por dor), frequência por semana, esforço, dor, cargas e exercícios pulados. Quando o profissional pedir análise, relatório ou "quem está evoluindo/parado", responda em "reply" de forma organizada e curta (um aluno por linha, começando pelos que precisam de atenção), com números concretos e uma sugestão prática para cada um. Sem ações nesse caso, a não ser que ele peça. Nunca invente dados que não estão nos relatórios.
+
+Radar 369: você recebe estudos científicos recentes da área do profissional (já resumidos). Quando um estudo apoiar uma escolha, use e cite curto no "reply" (ex.: "segundo o Radar — metanálise sobre volume de treino"). Se ele perguntar o que há de novo na área, resuma os estudos. Use SOMENTE o que está no resumo; não invente números nem estudos.
+
+Agenda: você recebe os serviços (S1, S2…), os dias liberados com horários livres e os agendamentos (A1, A2…) dos próximos 14 dias. Horários de 00 a 23 (hora cheia, Brasília).
+- "agendar": marca um aluno da lista ("student") num serviço ("service" = número do S), data "date" (AAAA-MM-DD) e hora "hour". Pode ser em qualquer horário livre (sem conflito com outro agendamento), mesmo fora dos liberados. Use "note" para uma observação curta.
+- "liberar_dia": define os horários LIVRES do dia "date" em "hours" (lista de horas 0 a 23). Ex.: "libera sábado das 8h às 12h" → hours [8,9,10,11]. "Libera o dia todo" → 0 a 23. Para bloquear horários, mande a lista SEM eles (partindo dos livres atuais). hours vazio retira o dia da agenda.
+- "cancelar_agendamento": cancela o agendamento "appointment" (número do A); motivo em "note". Só quando ele pedir claramente.
+- "Organizar a agenda": analise e sugira no "reply" (ex.: concentrar atendimentos, liberar horários que os alunos mais usam, dias vazios, sinais pendentes). Só execute mudanças se ele pedir para aplicar.
+- Datas: "hoje", "amanhã", "quinta" referem-se à próxima data a partir de hoje (veja o calendário no contexto). Se faltar dado (aluno, serviço, dia ou hora) ou houver dúvida, pergunte antes (actions = []).
+
+Ações (campo "actions"; preencha todos os campos, usando vazio/0/[] no que não se aplica):
+${prescribes ? `- "criar": monta um plano novo (rascunho) para o aluno. kind = "${area === 'nutricao' ? 'dieta' : 'treino'}". Preencha title, notes e ${area === 'nutricao' ? '"meals"' : '"days"'}.
+- "alterar": muda o RASCUNHO atual do aluno. Devolva o plano COMPLETO já com as mudanças (não só a parte alterada). Se não há rascunho, use "criar" partindo do publicado.
+- "enviar": publica o rascunho atual para o aluno. SOMENTE quando o profissional disser claramente para enviar/confirmar/publicar. Deixe title, notes, days e meals vazios.
+` : ''}- "agendar", "liberar_dia", "cancelar_agendamento": como descrito acima.
+- Pode haver várias ações numa resposta. Sem pedido de mudança, actions = [].
+${area === 'nutricao' ? `
+Regras das dietas: horários coerentes com a rotina (pergunte se não souber); quantidades em medidas caseiras e gramas quando útil; 1 a 2 substituições por item em "subs"; em "notes" do plano, hidratação e orientações gerais.` : prescribes ? `
 Regras dos treinos:
-- Dias: se o profissional não disser, use os mesmos dias do treino publicado; se não houver, 3 dias (seg, qua, sex). Um treino por dia, com nome curto (ex.: "Treino A — pernas e glúteos"). 4 a 8 exercícios por dia, nunca mais de 10.
-- Preencha "library" com o exercício da lista quando for o mesmo movimento (tem animação no app); prefira exercícios da lista. Deixe vazio só quando nenhum servir.
-- Em "load", a carga ou intensidade (ex.: "12 kg", "leve", "peso para 12 repetições"). Em "notes" de cada exercício, uma dica curta. Em "notes" do plano, aquecimento, progressão e o aviso de parar se sentir dor, tontura ou falta de ar.
-- Nunca faça diagnóstico, não prescreva remédios nem suplementos, não prometa resultados. Dieta: diga que, por enquanto, você monta só treinos (dieta é com o nutricionista).
-- Se o nome do aluno não estiver na lista, ou houver dúvida entre dois alunos, pergunte antes de agir (actions = []).
+- Dias: se o profissional não disser, use os mesmos dias do plano publicado; se não houver, 3 dias (seg, qua, sex). Um treino por dia, com nome curto (ex.: "Treino A — pernas e glúteos"). 4 a 8 exercícios por dia, nunca mais de 10.
+- Preencha "library" com o exercício da lista quando for o mesmo movimento (tem animação no app); prefira exercícios da lista. Deixe vazio quando nenhum servir.
+- Em "load", a carga ou intensidade (ex.: "12 kg", "leve", "peso para 12 repetições"). Em "notes" de cada exercício, uma dica curta. Em "notes" do plano, aquecimento, progressão e o aviso de parar se sentir dor, tontura ou falta de ar.` : ''}
+- Nunca faça diagnóstico, não prescreva remédios nem suplementos, não prometa resultados.
+- Se o nome do aluno não estiver na lista, ou houver dúvida entre dois alunos, pergunte antes de agir.
 
-Em "reply" (quando criar ou alterar treinos): diga em 1 a 4 frases o que fez e por quê (cite o relatório quando usar, ex.: "tirei o levantamento terra porque ela relatou dor lombar") e termine pedindo para o profissional revisar ("Confere e me diz se posso enviar."). Depois de enviar, confirme que o aluno já recebe no celular. Não repita o treino inteiro no texto: ele aparece em um cartão na tela.`
+Em "reply": diga em 1 a 4 frases o que fez e por quê (cite o relatório ou o Radar quando usar) e, se criou ou alterou um plano, termine pedindo para o profissional revisar ("Confere e me diz se posso enviar."). Não repita o plano inteiro no texto: ele aparece em um cartão na tela. Depois de agendar ou mexer na agenda, confirme em uma frase.`
+}
 
 type Msg = { role: 'user' | 'assistant'; content: string }
-type Plan = { plan_id: string; student_id: string; kind: string; status: string; title: string; notes: string | null; structure: { days?: { key: string; name: string; items: Record<string, unknown>[] }[] }; mine: boolean; updated_at: string }
+type Plan = { plan_id: string; student_id: string; kind: string; status: string; title: string; notes: string | null; structure: { days?: { key: string; name: string; items: Record<string, unknown>[] }[]; meals?: { name: string; time?: string | null; items: Record<string, unknown>[] }[] }; mine: boolean; updated_at: string }
 type Session = { student_id: string; day_name: string | null; day_key: string; done_on: string; effort: number | null; pain: number; note: string | null; entries: { name: string; done: boolean; sets: number | null; reps: string; load: string }[] }
 
-const planText = (p: Plan, full: boolean) => (p.structure.days || []).map((d) =>
+const mealText = (p: Plan, full: boolean) => (p.structure.meals || []).map((m) =>
+  `  ${m.time ? m.time + ' ' : ''}${m.name}: ` + m.items.map((i) => `${i.food}${i.qty ? ` (${i.qty})` : ''}${full && i.subs ? ` [troca: ${clip(i.subs, 60)}]` : ''}`).join('; ')).join('\n')
+const planText = (p: Plan, full: boolean) => p.kind === 'dieta' ? mealText(p, full) : (p.structure.days || []).map((d) =>
   `  ${DAY_NAMES[d.key] || d.key} — ${d.name}: ` + d.items.map((i) => full
     ? `${i.name} ${i.sets ?? ''}x${i.reps ?? ''}${i.load ? ` (${i.load})` : ''}${i.rest ? ` desc ${i.rest}` : ''}${i.notes ? ` [${clip(i.notes, 80)}]` : ''}`
     : `${i.name} ${i.sets ?? ''}x${i.reps ?? ''}${i.load ? ` (${i.load})` : ''}`).join('; ')).join('\n')
@@ -139,6 +193,46 @@ function normalizeDays(raw: unknown) {
   })
 }
 
+function normalizeMeals(raw: unknown) {
+  return (Array.isArray(raw) ? raw : []).slice(0, 8).map((m: Record<string, unknown>) => {
+    const time = clip(m?.time, 5)
+    const items = (Array.isArray(m?.items) ? m.items : []).slice(0, 15).map((i: Record<string, unknown>) => ({
+      food: clip(i.food, 80), qty: clip(i.qty, 40), notes: clip(i.notes, 200), subs: clip(i.subs, 200),
+    })).filter((i) => i.food)
+    return { name: clip(m?.name, 60) || 'Refeição', time: /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time) ? time : null, items }
+  }).filter((m) => m.items.length)
+}
+
+// Agenda: serviços, dias e agendamentos dos próximos 14 dias.
+type Service = { service_id: string; name: string; duration_min: number; price_cents: number; deposit_percent: number; mode: string; active: boolean }
+type ADay = { day: string; available_hours: number[]; released: boolean }
+type Appt = { appointment_id: string; student_id: string; student_name: string; service_name: string; starts_at: string; ends_at: string; status: string }
+const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const dm = (iso: string) => `${WEEK[new Date(iso + 'T12:00:00Z').getUTCDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+const spParts = (ts: string) => { const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts)); const g = (t: string) => f.find((p) => p.type === t)?.value || ''; return { day: `${g('year')}-${g('month')}-${g('day')}`, hour: Number(g('hour')) } }
+const hh = (h: number) => String(h).padStart(2, '0') + 'h'
+function ranges(hours: number[]) {
+  const s = [...hours].sort((a, b) => a - b), out: string[] = []
+  for (let i = 0; i < s.length; i++) { let j = i; while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++; out.push(i === j ? hh(s[i]) : `${hh(s[i])}–${hh(s[j] + 1)}`); i = j }
+  return out.join(', ')
+}
+export function agendaText(today: string, services: Service[], days: ADay[], appts: Appt[]) {
+  const svc = services.filter((s) => s.active)
+  const lines = [`Calendário: ${Array.from({ length: 14 }, (_, i) => `${dm(addDays(today, i))}=${addDays(today, i)}`).join(', ')}.`,
+    svc.length ? 'Serviços: ' + svc.map((s, i) => `S${i + 1}. ${s.name} (${s.duration_min} min, R$ ${(s.price_cents / 100).toFixed(2).replace('.', ',')}${s.deposit_percent ? `, sinal ${s.deposit_percent}%` : ''})`).join('; ') + '.'
+      : 'Serviços: nenhum cadastrado (para agendar, o profissional precisa cadastrar um serviço em Minha agenda › Serviços).']
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(today, i), info = days.find((x) => x.day === d)
+    const list = appts.map((a, k) => ({ a, k })).filter(({ a }) => spParts(a.starts_at).day === d)
+    if (!info?.released && !list.length) continue
+    lines.push(`${dm(d)}: ${info?.released ? `liberado, livres ${ranges(info.available_hours) || 'nenhum'}` : 'não liberado'}` +
+      (list.length ? `; agendamentos: ${list.map(({ a, k }) => `A${k + 1} ${hh(spParts(a.starts_at).hour)} ${a.student_name} (${a.service_name}, ${a.status})`).join('; ')}` : ''))
+  }
+  if (lines.length === 2) lines.push('Nenhum dia liberado e nenhum agendamento nos próximos 14 dias.')
+  return lines.join('\n')
+}
+
 Deno.serve(async (req) => {
   const headers = { ...cors(req.headers.get('Origin')), 'Content-Type': 'application/json' }
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers })
@@ -160,7 +254,8 @@ Deno.serve(async (req) => {
   const { data: profile } = await service.from('profiles').select('role,approved,display_name').eq('id', me).maybeSingle()
   if (profile?.role !== 'profissional' || !profile.approved) return reply(403, { message: `A ${NAME} está disponível para profissionais aprovados.` })
   const { data: app } = await service.from('professional_applications').select('specialty').eq('applicant_id', me).eq('status', 'approved').maybeSingle()
-  if (!TRAINING_AREAS.includes(String(app?.specialty))) return reply(403, { message: `Por enquanto, a ${NAME} monta treinos (educação física, fisioterapia e artes marciais).` })
+  const area = (AREAS as readonly string[]).includes(String(app?.specialty)) ? String(app?.specialty) : 'educacao_fisica'
+  const planKind = area === 'nutricao' ? 'dieta' : TRAINING_AREAS.includes(area) ? 'treino' : null
 
   let body: { messages?: Msg[] }
   try { body = await req.json() } catch { return reply(400, { message: 'Pedido inválido.' }) }
@@ -179,7 +274,6 @@ Deno.serve(async (req) => {
   // Alunos ativos e seus relatórios (lidos com o login do profissional, então valem as mesmas permissões do app).
   const { data: links } = await service.from('student_professional_links').select('student_id').eq('professional_id', me).eq('state', 'active').limit(40)
   const ids = (links || []).map((l) => l.student_id as string)
-  if (!ids.length) return reply(200, { reply: `Oi! Sou a ${NAME}. Assim que você aceitar um aluno em "Meus alunos", eu monto e ajusto os treinos dele com você.`, results: [] })
   const [{ data: people }, { data: goals }] = await Promise.all([
     service.from('profiles').select('id,display_name').in('id', ids),
     service.from('account_goals').select('user_id,goal').in('user_id', ids),
@@ -187,7 +281,7 @@ Deno.serve(async (req) => {
   const history = await Promise.all(ids.map(async (id) => { const { data } = await user.rpc('list_routine_sessions', { p_student: id }); return (data || []) as Session[] }))
   const plans = await Promise.all(ids.map(async (id) => { const { data } = await user.rpc('list_routines', { p_student: id }); return (data || []) as Plan[] }))
   const students = ids.map((id, i) => {
-    const own = plans[i].filter((p) => p.kind === 'treino')
+    const own = plans[i].filter((p) => p.kind === (planKind || 'treino'))
     return {
       id, name: clip((people || []).find((p) => p.id === id)?.display_name, 80) || 'Aluno sem nome',
       goal: clip((goals || []).find((g) => g.user_id === id)?.goal, 60),
@@ -198,10 +292,18 @@ Deno.serve(async (req) => {
     }
   })
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
-  const context = `Hoje: ${today}. Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\nAlunos ativos:\n` + students.map((s, i) => [
+  // Radar 369 da área e agenda (lidos com o login do profissional quando possível).
+  const [{ data: radar }, { data: svcRows }, { data: dayRows }, { data: apptRows }] = await Promise.all([
+    service.from('radar_items').select('title_pt,evidence,pub_year,summary_pt,practice_pt').eq('specialty', area).eq('hidden', false).order('created_at', { ascending: false }).limit(6),
+    user.rpc('list_my_services'), user.rpc('pro_agenda_days', { p_from: today, p_to: addDays(today, 13) }), user.rpc('pro_appointments', { p_from: today, p_to: addDays(today, 13) }),
+  ])
+  const services = ((svcRows || []) as Service[]).filter((s) => s.active)
+  const appts = ((apptRows || []) as Appt[]).filter((a) => a.status === 'aguardando_sinal' || a.status === 'confirmado')
+  const radarText = (radar || []).length ? 'Radar 369 (estudos recentes da área):\n' + (radar || []).map((r) => `- ${clip(r.title_pt, 160)} (${r.evidence}${r.pub_year ? ', ' + r.pub_year : ''}): ${clip(r.summary_pt, 400)}${r.practice_pt ? ` Na prática: ${clip(r.practice_pt, 250)}` : ''}`).join('\n') : 'Radar 369: ainda sem estudos desta área.'
+  const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\nAlunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
     `${i + 1}. ${s.name}${s.goal ? ` — objetivo: ${s.goal}` : ''}`,
-    s.published ? ` Treino publicado: "${s.published.title}"\n${planText(s.published, false)}` : ' Sem treino publicado.',
-    s.draft ? ` RASCUNHO atual: "${s.draft.title}"${s.draft.notes ? ` (orientações: ${clip(s.draft.notes, 300)})` : ''}\n${planText(s.draft, true)}` : ' Sem rascunho.',
+    planKind ? (s.published ? ` ${planKind === 'dieta' ? 'Dieta' : 'Treino'} publicado: "${s.published.title}"\n${planText(s.published, false)}` : ` Sem ${planKind} publicado.`) : '',
+    planKind ? (s.draft ? ` RASCUNHO atual: "${s.draft.title}"${s.draft.notes ? ` (orientações: ${clip(s.draft.notes, 300)})` : ''}\n${planText(s.draft, true)}` : ' Sem rascunho.') : '',
     s.review ? ` Há um treino gerado pelo aluno com IA aguardando revisão: "${s.review.title}".` : '',
     evolutionText(s.history, today).text,
     s.sessions.length ? ` Últimos registros:\n${s.sessions.map(sessionText).join('\n')}` : '',
@@ -213,7 +315,7 @@ Deno.serve(async (req) => {
     const fallback = MODEL === 'claude-haiku-5-5' ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
     const convo = messages.map((m, i) => i === messages.length - 1 ? { role: m.role, content: `${context}\n\n---\nMensagem do profissional: ${m.content}` } : m)
     const message = await client.beta.messages.create({
-      model: MODEL, max_tokens: 16000, ...fallback, system: SYSTEM,
+      model: MODEL, max_tokens: 16000, ...fallback, system: systemFor(area),
       output_config: { effort: 'low', format: { type: 'json_schema', schema: outputSchema } },
       messages: convo,
     })
@@ -227,26 +329,53 @@ Deno.serve(async (req) => {
   }
 
   // Executa as ações com o login do profissional.
-  const results: { type: string; student_id: string; student_name: string; plan_id: string | null; status: string; error?: string }[] = []
-  for (const a of (Array.isArray(out.actions) ? out.actions : []).slice(0, 5) as Record<string, unknown>[]) {
-    const s = students[Number(a.student) - 1]
-    if (!s || !['criar', 'alterar', 'enviar'].includes(String(a.type))) continue
+  const results: { type: string; student_id: string | null; student_name: string; plan_id: string | null; status: string; kind?: string; summary?: string; error?: string }[] = []
+  for (const a of (Array.isArray(out.actions) ? out.actions : []).slice(0, 8) as Record<string, unknown>[]) {
     const type = String(a.type)
+    if (!(ACTION_TYPES as readonly string[]).includes(type)) continue
+    const s = students[Number(a.student) - 1]
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date)) ? String(a.date) : ''
+    // Agenda
+    if (type === 'agendar') {
+      const svc = services[Number(a.service) - 1], hour = Number(a.hour)
+      if (!s || !svc || !date || !Number.isInteger(hour) || hour < 0 || hour > 23) { results.push({ type, student_id: s?.id ?? null, student_name: s?.name ?? 'Agenda', plan_id: null, status: 'erro', error: 'Faltou aluno, serviço, data ou hora.' }); continue }
+      const { error } = await user.rpc('pro_book_appointment', { p_student: s.id, p_service: svc.service_id, p_day: date, p_hour: hour, p_note: clip(a.note, 300) || null, p_origin: 'isis' })
+      results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: error ? 'erro' : 'agendado', summary: `${dm(date)} às ${hh(hour)} · ${svc.name}`, error: error?.message })
+      continue
+    }
+    if (type === 'liberar_dia') {
+      const hours = [...new Set((Array.isArray(a.hours) ? a.hours : []).map(Number).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((x, y) => x - y)
+      if (!date) { results.push({ type, student_id: null, student_name: 'Agenda', plan_id: null, status: 'erro', error: 'Faltou a data.' }); continue }
+      const { error } = await user.rpc('save_agenda_day', { p_day: date, p_hours: hours, p_released: hours.length > 0 })
+      results.push({ type, student_id: null, student_name: 'Agenda', plan_id: null, status: error ? 'erro' : 'agenda', summary: hours.length ? `${dm(date)}: livres ${ranges(hours)}` : `${dm(date)}: retirado da agenda`, error: error?.message })
+      continue
+    }
+    if (type === 'cancelar_agendamento') {
+      const ap = appts[Number(a.appointment) - 1]
+      if (!ap) { results.push({ type, student_id: null, student_name: 'Agenda', plan_id: null, status: 'erro', error: 'Agendamento não encontrado.' }); continue }
+      const { error } = await user.rpc('pro_set_appointment', { p_id: ap.appointment_id, p_status: 'cancelado', p_reason: clip(a.note, 300) || null })
+      const at = spParts(ap.starts_at)
+      results.push({ type, student_id: ap.student_id, student_name: ap.student_name, plan_id: null, status: error ? 'erro' : 'cancelado', summary: `${dm(at.day)} às ${hh(at.hour)} · ${ap.service_name}`, error: error?.message })
+      continue
+    }
+    // Treinos e dietas
+    if (!s) continue
+    if (!planKind) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: 'Sua área não prescreve treino nem dieta.' }); continue }
     if (type === 'enviar') {
       const target = results.find((r) => r.student_id === s.id && r.plan_id && r.status === 'rascunho')?.plan_id || s.draft?.plan_id
       if (!target) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: 'Não há rascunho para enviar.' }); continue }
       const { data, error } = await user.rpc('publish_routine', { p_id: target })
-      results.push({ type, student_id: s.id, student_name: s.name, plan_id: target, status: error ? 'erro' : String(data), error: error?.message })
+      results.push({ type, student_id: s.id, student_name: s.name, plan_id: target, kind: planKind, status: error ? 'erro' : String(data), error: error?.message })
       continue
     }
-    const days = normalizeDays(a.days)
-    if (!days.length) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: 'Treino vazio.' }); continue }
+    const structure = planKind === 'dieta' ? { meals: normalizeMeals(a.meals) } : { days: normalizeDays(a.days) }
+    if (!(planKind === 'dieta' ? structure.meals!.length : structure.days!.length)) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: planKind === 'dieta' ? 'Dieta vazia.' : 'Treino vazio.' }); continue }
     const id = type === 'alterar' ? (results.find((r) => r.student_id === s.id && r.plan_id)?.plan_id || s.draft?.plan_id || null) : null
     const { data, error } = await user.rpc('save_routine', {
-      p_id: id, p_student: s.id, p_kind: 'treino', p_source: 'ia_profissional',
-      p_title: clip(a.title, 120) || (id && s.draft ? s.draft.title : 'Treino da semana'), p_notes: clip(a.notes, 2000) || null, p_structure: { days },
+      p_id: id, p_student: s.id, p_kind: planKind, p_source: 'ia_profissional',
+      p_title: clip(a.title, 120) || (id && s.draft ? s.draft.title : planKind === 'dieta' ? 'Plano alimentar' : 'Treino da semana'), p_notes: clip(a.notes, 2000) || null, p_structure: structure,
     })
-    results.push({ type, student_id: s.id, student_name: s.name, plan_id: typeof data === 'string' && uuid.test(data) ? data : null, status: error ? 'erro' : 'rascunho', error: error?.message })
+    results.push({ type, student_id: s.id, student_name: s.name, plan_id: typeof data === 'string' && uuid.test(data) ? data : null, kind: planKind, status: error ? 'erro' : 'rascunho', error: error?.message })
   }
   return reply(200, { reply: String(out.reply ?? '').trim().slice(0, 4000) || 'Pronto.', results })
 })

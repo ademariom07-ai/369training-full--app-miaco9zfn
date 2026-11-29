@@ -1,9 +1,9 @@
+import {radarMySpecialty} from '@/lib/supabase/radar'
 import {PendingVideosNotice} from '@/components/VideoFeed'
 import {unreadTotal} from '@/lib/supabase/chat'
 import {StudentJourney,PartnerJourney,HowItWorks} from '@/components/Journey'
 import {formatBrazilPhone,readMyPhone,saveMyPhone,suggestEmail} from '@/lib/supabase/onboarding'
 import {RoleShell,RoleOverview,pickView,roleKind} from '@/components/RoleHome'
-import {saoPauloToday} from '@/lib/supabase/availability'
 import React,{Suspense,lazy,useEffect,useRef,useState} from 'react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
@@ -21,8 +21,6 @@ const AdminServiceIntake=lazy(()=>import('@/components/AdminServiceIntake'))
 const SupabaseVideoPilot=lazy(()=>import('@/components/SupabaseVideoPilot'))
 const AdminParticipantOverview=lazy(()=>import('@/components/AdminParticipantOverview'))
 const EsgProjects=lazy(()=>import('@/components/EsgProjects'))
-const BookingTerms=lazy(()=>import('@/components/BookingTerms'))
-const ProfessionalAvailability=lazy(()=>import('@/components/ProfessionalAvailability'))
 const ReleasedAvailability=lazy(()=>import('@/components/ReleasedAvailability'))
 const RankingPolicyDrafts=lazy(()=>import('@/components/RankingPolicyDrafts'))
 const SupabaseWallet=lazy(()=>import('@/components/SupabaseWallet'))
@@ -44,6 +42,8 @@ const AdminVerifications=lazy(()=>import('@/components/Verification'))
 const PushSettings=lazy(()=>import('@/components/PushSettings'))
 const DeleteMyAccount=lazy(()=>import('@/components/DeleteMyAccount'))
 const Radar=lazy(()=>import('@/components/Radar'))
+const ProAgenda=lazy(()=>import('@/components/Agenda'))
+const MyAppointments=lazy(()=>import('@/components/Agenda').then(m=>({default:m.MyAppointments})))
 const AdminLegal=lazy(()=>import('@/components/Legal'))
 const LegalGate=lazy(()=>import('@/components/Legal').then(m=>({default:m.LegalGate})))
 const LegalProfileCard=lazy(()=>import('@/components/Legal').then(m=>({default:m.LegalProfileCard})))
@@ -69,10 +69,10 @@ const AdminVideoReview=lazy(()=>import('@/components/VideoFeed').then(m=>({defau
 const initial:AccountState={phase:'checking',profile:null,busy:false,error:''}
 export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redirectPath?:string}={}){
  const [state,setState]=useState(initial),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[message,setMessage]=useState(''),[links,setLinks]=useState<ParticipantLink[]>([]),[linkError,setLinkError]=useState(''),[linksLoading,setLinksLoading]=useState(false),[linkPage,setLinkPage]=useState(1),[ending,setEnding]=useState<ParticipantLink|null>(null),[linkOwner,setLinkOwner]=useState<string|null>(null)
- const [availabilityDay,setAvailabilityDay]=useState(()=>saoPauloToday())
  const [mode,setMode]=useState<'login'|'signup'|'recover'>(()=>{try{return new URLSearchParams(window.location.search).get('perfil')==='parceiro'?'signup':'login'}catch{return 'login'}}),[confirmation,setConfirmation]=useState(''),[notice,setNotice]=useState('')
  const [fullName,setFullName]=useState(''),[phone,setPhone]=useState(''),[code,setCode]=useState(''),[codeSent,setCodeSent]=useState(false)
  const [view,setView]=useState(()=>typeof window==='undefined'?'':decodeURIComponent(window.location.hash.slice(1)))
+ const [specialty,setSpecialty]=useState<string|null>(null)
  const [aiStudent,setAiStudent]=useState<string|null>(null)
  const [hubStudent,setHubStudent]=useState<string|null>(null)
  // Tipo de conta escolhido no cadastro. "Profissional" leva ao pedido de parceiro logo depois de entrar.
@@ -83,6 +83,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  const [google,setGoogle]=useState(false),[myPhone,setMyPhone]=useState(''),[phoneDraft,setPhoneDraft]=useState(''),[phoneNote,setPhoneNote]=useState('')
  // Voltar do celular/navegador volta para a tela anterior do app, sem perder o lugar.
  useEffect(()=>{const back=()=>{setView(decodeURIComponent(window.location.hash.slice(1)));setMessage('');setNotice('')};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back)},[])
+ useEffect(()=>{const p=state.profile;setSpecialty(null);if(!p||p.role!=='profissional'||!p.approved)return;let alive=true;radarMySpecialty().then(v=>{if(alive)setSpecialty(v)}).catch(()=>{});return()=>{alive=false}},[state.profile?.id,state.profile?.role,state.profile?.approved])
  useEffect(()=>{let alive=true;void enabledProviders().then(set=>{if(alive)setGoogle(set.has('google'))});return()=>{alive=false}},[])
  const controller=useRef<ReturnType<typeof createAccountSession>|null>(null)
  useEffect(()=>{
@@ -125,7 +126,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  const logout=()=>void act(async()=>{await controller.current!.logout();setEmail('');setName('')})
  const alerts=<>{state.error&&<p role="alert">{state.error}</p>}{message&&<p role="alert">{message}</p>}{notice&&<p role="status">{notice}</p>}</>
  if(state.phase==='ready'&&profile){
-  const kind=roleKind(profile),current=pickView(profile,view),busy=state.busy
+  const kind=roleKind(profile),current=pickView(profile,view,specialty),busy=state.busy
   const linksReady=linkOwner===profile.id&&!linksLoading&&!linkError
   const panel=(children:React.ReactNode)=><Card className="space-y-4 p-6">{children}</Card>
   // Parceiro: vínculos encerrados somem da lista; a ficha concentra tudo do aluno ativo.
@@ -137,14 +138,14 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
   const wallet=<><p className="rounded-lg bg-sky-50 p-3">Pagamentos e saques reais ainda não estão disponíveis neste piloto.</p><SupabaseWallet account={profile} disabled={busy} onInitialize={()=>controller.current!.initializeWallet()} onReserve={amount=>controller.current!.reserveWithdrawal(amount)} onCancel={row=>controller.current!.cancelWithdrawal(row)}/></>
   const reservations=<BookingReservations key={'reservations'+profile.id} account={profile} disabled={busy}/>
   const activeLinks=links.filter(row=>row.state==='active').length,pendingLinks=links.filter(row=>row.state==='pending').length
-  const partnerShortcuts=<section className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4" aria-label="Atalhos"><h3 className="font-extrabold">Atalhos do dia</h3><div className="mt-2 flex flex-wrap gap-2"><Button type="button" onClick={()=>openView('isis')}>Falar com a Ísis</Button><Button type="button" variant="outline" onClick={()=>openView('treinos')}>O que meus alunos fizeram</Button><Button type="button" variant="outline" onClick={()=>openView('meus-conteudos')}>Novo conteúdo</Button></div>{links.some(row=>row.state==='active')&&<><h3 className="mt-4 font-extrabold">Meus alunos</h3><div className="mt-2 flex flex-wrap gap-2">{links.filter(row=>row.state==='active').map(row=><Button key={row.student_id} type="button" variant="outline" onClick={()=>{setHubStudent(row.student_id);openView('alunos')}}>{row.participant_name||'Aluno'}</Button>)}</div><p className="mt-1 text-xs text-[#626274]">Toque no nome para abrir a ficha: treinos, o que fez, medidas e fotos, mensagem.</p></>}</section>
+  const partnerShortcuts=<section className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4" aria-label="Atalhos"><h3 className="font-extrabold">Atalhos do dia</h3><div className="mt-2 flex flex-wrap gap-2"><Button type="button" onClick={()=>openView('isis')}>Falar com a Ísis</Button><Button type="button" variant="outline" onClick={()=>openView('agenda')}>Minha agenda</Button>{specialty!=='psicologia'&&<Button type="button" variant="outline" onClick={()=>openView('treinos')}>{specialty==='nutricao'?'Dietas dos pacientes':'O que meus alunos fizeram'}</Button>}<Button type="button" variant="outline" onClick={()=>openView('radar')}>Radar 369</Button><Button type="button" variant="outline" onClick={()=>openView('meus-conteudos')}>Novo conteúdo</Button></div>{links.some(row=>row.state==='active')&&<><h3 className="mt-4 font-extrabold">Meus alunos</h3><div className="mt-2 flex flex-wrap gap-2">{links.filter(row=>row.state==='active').map(row=><Button key={row.student_id} type="button" variant="outline" onClick={()=>{setHubStudent(row.student_id);openView('alunos')}}>{row.participant_name||'Aluno'}</Button>)}</div><p className="mt-1 text-xs text-[#626274]">Toque no nome para abrir a ficha: treinos, o que fez, medidas e fotos, mensagem.</p></>}</section>
   const highlights=kind==='parceiro'&&linksReady?<><PartnerVerificationBanner key={'pvb'+profile.id} owner={profile.id} onOpen={()=>openView('cadastro')}/><p className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4">{pendingLinks?`${pendingLinks} pedido(s) de vínculo aguardando seu aceite em “Meus alunos”.`:`Alunos ativos nesta página: ${activeLinks}.`}</p>{partnerShortcuts}</>
    :kind==='aluno'?<div className="space-y-4"><div className="grid gap-4 lg:grid-cols-2"><HydrationCard key={'hc'+profile.id} compact onOpen={()=>openView('desafios')}/><ChallengeHighlight key={'chl'+profile.id} owner={profile.id} onView={openView}/></div><ContentHighlights key={'chh'+profile.id} owner={profile.id} onView={openView} title="Conteúdos para você" scope="todos" max={4}/></div>
    :kind==='admin'?<PendingVideosNotice key={'pending'+profile.id} owner={profile.id} onOpen={()=>openView('feed')}/>
    :kind==='parceiro_pendente'?<p className="rounded-[12px_30px_12px_30px] border border-amber-300 bg-amber-50 p-4">Aprovação profissional pendente. Confira o andamento em “Meu cadastro profissional”.</p>:null
   const views:Record<string,()=>React.ReactNode>={
    'como-funciona':()=><HowItWorks owner={profile.id} kind={kind} onView={openView}/>,
-   inicio:()=><RoleOverview profile={profile} onView={openView} highlights={highlights} journey={kind==='aluno'?<StudentJourney key={'j'+profile.id} owner={profile.id} links={links} onView={openView}/>:kind==='parceiro'?<PartnerJourney key={'j'+profile.id} owner={profile.id} links={links} onView={openView}/>:undefined} feed={kind==='aluno'?<StudentVideoFeed key={'feed'+profile.id} owner={profile.id} disabled={busy}/>:undefined}/>,
+   inicio:()=><RoleOverview profile={profile} specialty={specialty} onView={openView} highlights={highlights} journey={kind==='aluno'?<StudentJourney key={'j'+profile.id} owner={profile.id} links={links} onView={openView}/>:kind==='parceiro'?<PartnerJourney key={'j'+profile.id} owner={profile.id} links={links} onView={openView}/>:undefined} feed={kind==='aluno'?<StudentVideoFeed key={'feed'+profile.id} owner={profile.id} disabled={busy}/>:undefined}/>,
    perfil:()=>panel(<><h2 className="text-xl font-bold">Meu perfil</h2><p>Perfil: {profile.role==='aluno'?'Aluno':profile.role==='profissional'?'Profissional':'Administrador'}</p>{kind==='parceiro_pendente'&&<p>Aprovação profissional pendente.</p>}<form className="space-y-3" onSubmit={e=>{e.preventDefault();void act(()=>controller.current!.renameProfile(name))}}><label className="block">Nome<Input required maxLength={160} value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label><Button type="submit" disabled={busy}>Salvar nome</Button></form><form className="space-y-3 border-t pt-4" onSubmit={e=>{e.preventDefault();setPhoneNote('');void act(async()=>{const saved=await saveMyPhone(phoneDraft);setMyPhone(saved);setPhoneDraft(formatBrazilPhone(saved));setPhoneNote('Celular salvo.')})}}><label className="block">Celular (WhatsApp)<Input type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 98765-4321" required maxLength={40} value={phoneDraft} onChange={e=>setPhoneDraft(e.target.value)} disabled={busy}/></label>{!myPhone&&<p className="text-sm">Informe seu celular para os profissionais conseguirem falar com você.</p>}{phoneNote&&<p role="status">{phoneNote}</p>}<Button type="submit" disabled={busy}>{myPhone?'Corrigir celular':'Salvar celular'}</Button></form>{profile.role!=='admin'&&<CpfSection key={'cpf'+profile.id} owner={profile.id}/>}<PushSettings key={'push'+profile.id} role={profile.role==='admin'?'admin':profile.role==='profissional'?'profissional':'aluno'}/><LegalProfileCard key={'lg'+profile.id} owner={profile.id}/><DeleteMyAccount key={'del'+profile.id} role={profile.role==='admin'?'admin':profile.role==='profissional'?'profissional':'aluno'}/></>),
    esg:()=>panel(<EsgProjects key={'esg'+profile.id} account={profile} disabled={busy} onSubmit={input=>controller.current!.submitEsg(input)} onReview={(row,decision,reason)=>controller.current!.reviewEsg(row,decision,reason)}/>),
    carteira:()=>panel(wallet),
@@ -173,11 +174,11 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    // Parceiro
    alunos:()=>hubLink?panel(<StudentHub key={'hub'+hubLink.student_id} owner={profile.id} link={hubLink} onBack={()=>setHubStudent(null)} onChat={startChat} onAi={id=>{setAiStudent(id);openView('ia')}} onRevoke={async()=>{await controller.current!.revokeLink(hubLink);setHubStudent(null)}}/>):panel(linksBlock),
    treinos:()=><>{panel(linksReady?<ProRoutines key={'pr'+profile.id} owner={profile.id} links={links} onAi={id=>{setAiStudent(id);openView('ia')}}/>:<p role="status">Carregando…</p>)}{panel(<details><summary className="min-h-11 cursor-pointer py-2 font-bold">Planos em texto (modelo anterior)</summary><div className="mt-3">{training}</div></details>)}</>,
-   isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} onOpenPlans={()=>openView('treinos')}/>:<p role="status">Carregando…</p>),
+   isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} specialty={specialty} onOpenPlans={()=>openView('treinos')}/>:<p role="status">Carregando…</p>),
    cadastro:()=><>{kind==='parceiro'&&<PartnerVerification key={'pv'+profile.id} owner={profile.id} onGoProfile={()=>openView('perfil')}/>}{panel(applications)}</>,
    verificacoes:()=>panel(<AdminVerifications key={'av'+profile.id} owner={profile.id}/>),
    'meus-videos':()=>panel(<ProfessionalVideos key={'myvideos'+profile.id} owner={profile.id} disabled={busy}/>),
-   agenda:()=>kind==='parceiro'?<>{panel(<><h2 className="text-xl font-bold">Minha agenda</h2><BookingTerms key={'terms'+profile.id} owner={profile.id} disabled={busy} onSave={input=>controller.current!.saveTerms(input)}/><ProfessionalAvailability key={profile.id} owner={profile.id} selectedDay={availabilityDay} onSelectDay={setAvailabilityDay} disabled={busy} onSave={input=>controller.current!.saveAvailability(input)}/></>)}{panel(reservations)}</>:panel(reservations),
+   agenda:()=>kind==='parceiro'?panel(<ProAgenda key={'ag'+profile.id} owner={profile.id} students={links.map(l=>({student_id:l.student_id,participant_name:l.participant_name,state:l.state}))}/>):kind==='aluno'?panel(<MyAppointments key={'ma'+profile.id} owner={profile.id}/>):panel(reservations),
    // Admin
    aprovacoes:()=><><PendingVideosNotice key={'pendingA'+profile.id} owner={profile.id} onOpen={()=>openView('feed')}/>{panel(applications)}</>,
    feed:()=>panel(<AdminVideoReview key={'review'+profile.id} owner={profile.id} disabled={busy}/>),
@@ -187,7 +188,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    financeiro:()=><>{panel(<><h2 className="text-xl font-bold">Financeiro</h2><p>Os parâmetros financeiros salvos como rascunho não ativam pagamentos ou distribuição de cashback.</p><HoldPolicy key={profile.id} owner={profile.id} disabled={busy}/></>)}{panel(<CashbackPolicyDrafts key={'cashdraft'+profile.id} owner={profile.id} disabled={busy}/>)}{panel(reservations)}{panel(wallet)}</>,
    ranking:()=>panel(<RankingPolicyDrafts key={profile.id} owner={profile.id} disabled={busy} onSave={input=>controller.current!.saveRankingDraft(input)}/>),
   }
-  return <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900"><RoleShell profile={profile} view={current} onView={id=>{if(id!=='mensagens')setChatWith(null);if(id==='alunos')setHubStudent(null);openView(id)}} badges={{mensagens:unread}} busy={busy} onRefresh={()=>void controller.current?.refresh()} onLogout={logout}>
+  return <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900"><RoleShell profile={profile} specialty={specialty} view={current} onView={id=>{if(id!=='mensagens')setChatWith(null);if(id==='alunos')setHubStudent(null);openView(id)}} badges={{mensagens:unread}} busy={busy} onRefresh={()=>void controller.current?.refresh()} onLogout={logout}>
    {(state.error||message||notice)&&<div className="space-y-2">{alerts}</div>}
    <section aria-label={current} className="space-y-5"><Suspense fallback={<p role="status">Carregando…</p>}>{kind==='admin'?views[current]():<LegalGate key={'gate'+profile.id+profile.role+String(profile.approved)} owner={profile.id} onLogout={logout} refuseSlot={<DeleteMyAccount key={'delg'+profile.id} role={profile.role==='profissional'?'profissional':'aluno'}/>}>{views[current]()}</LegalGate>}</Suspense></section>
    {kind==='aluno'&&<Suspense fallback={null}><HydrationReminder key={'hr'+profile.id}/></Suspense>}

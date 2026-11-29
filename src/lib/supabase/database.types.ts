@@ -820,6 +820,20 @@ export type Database = {
       admin_save_legal_bundle: { Args: { p_role: string; p_slugs: string[]; p_intro: string | null; p_require_accept: boolean }; Returns: number }
       admin_list_legal_reports: { Args: { p_page: number }; Returns: { report_id: string; status: string; summary: string | null; findings: unknown; proposals: unknown; sources: unknown; error: string | null; model: string | null; created_at: string; finished_at: string | null }[] }
       admin_set_legal_report: { Args: { p_id: string; p_status: string }; Returns: undefined }
+      list_my_services: { Args: Record<string, never>; Returns: { service_id: string; name: string; description: string | null; duration_min: number; price_cents: number; deposit_percent: number; mode: 'presencial' | 'online' | 'ambos'; active: boolean }[] }
+      save_service: { Args: { p_id: string | null; p_name: string; p_description: string | null; p_duration: number; p_price_cents: number; p_deposit_percent: number; p_mode: string; p_active: boolean }; Returns: string }
+      my_agenda_settings: { Args: Record<string, never>; Returns: { public_booking: boolean; min_notice_hours: number; cancel_hours: number; payment_info: string | null }[] }
+      save_agenda_settings: { Args: { p_public: boolean; p_min_notice: number; p_cancel_hours: number; p_payment_info: string | null }; Returns: undefined }
+      save_agenda_day: { Args: { p_day: string; p_hours: number[]; p_released: boolean }; Returns: undefined }
+      pro_agenda_days: { Args: { p_from: string; p_to: string }; Returns: { day: string; available_hours: number[]; released: boolean }[] }
+      pro_appointments: { Args: { p_from: string; p_to: string }; Returns: { appointment_id: string; student_id: string; student_name: string; service_name: string; mode: 'presencial' | 'online' | 'ambos'; starts_at: string; ends_at: string; price_cents: number; deposit_cents: number; status: 'aguardando_sinal' | 'confirmado' | 'cancelado' | 'concluido' | 'faltou'; origin: string; note: string | null; cancel_reason: string | null }[] }
+      pro_book_appointment: { Args: { p_student: string; p_service: string; p_day: string; p_hour: number; p_note: string | null; p_origin: string }; Returns: string }
+      pro_set_appointment: { Args: { p_id: string; p_status: string; p_reason: string | null }; Returns: undefined }
+      bookable_services: { Args: { p_pro: string }; Returns: { service_id: string; name: string; description: string | null; duration_min: number; price_cents: number; deposit_percent: number; mode: 'presencial' | 'online' | 'ambos'; can_book: boolean; min_notice_hours: number; cancel_hours: number; payment_info: string | null }[] }
+      bookable_slots: { Args: { p_pro: string; p_service: string; p_from: string }; Returns: { day: string; hours: number[] }[] }
+      book_appointment: { Args: { p_pro: string; p_service: string; p_day: string; p_hour: number; p_note: string | null }; Returns: { appointment_id: string; status: 'aguardando_sinal' | 'confirmado' | 'cancelado' | 'concluido' | 'faltou'; deposit_cents: number }[] }
+      my_appointments: { Args: Record<string, never>; Returns: { appointment_id: string; professional_id: string; professional_name: string; service_name: string; mode: 'presencial' | 'online' | 'ambos'; starts_at: string; ends_at: string; price_cents: number; deposit_cents: number; status: 'aguardando_sinal' | 'confirmado' | 'cancelado' | 'concluido' | 'faltou'; note: string | null; cancel_reason: string | null; cancel_hours: number; payment_info: string | null }[] }
+      cancel_my_appointment: { Args: { p_id: string; p_reason: string | null }; Returns: undefined }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }

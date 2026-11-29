@@ -75,9 +75,28 @@ const menus:Record<RoleKind,RoleView[]>={
   comoFunciona,perfil],
 }
 
-export function roleMenu(profile:Pick<OwnProfile,'role'|'approved'>){return menus[roleKind(profile)]}
-export function pickView(profile:Pick<OwnProfile,'role'|'approved'>,wanted:string){
- return roleMenu(profile).some(item=>item.id===wanted)?wanted:'inicio'
+// Menu do parceiro ajustado à área de atuação (psicologia não prescreve treino/dieta; nutrição trabalha com dietas…).
+const proLabels:Record<string,{plans?:string,plansSummary?:string,ia?:string|null,isis:string,exercises:boolean}>={
+ educacao_fisica:{isis:'Peça em uma frase: a Ísis monta e ajusta treinos usando os registros dos alunos e o Radar 369, e agenda seus atendimentos.',exercises:true},
+ artes_marciais:{plans:'Treinos e sessões',plansSummary:'Monte sessões com técnica, rounds e força por dia da semana e acompanhe o que o aluno fez.',isis:'A Ísis monta sessões (técnica, condicionamento e força), usa o Radar 369 e agenda seus alunos.',exercises:true},
+ fisioterapia:{plans:'Exercícios e programas',plansSummary:'Monte programas de exercícios terapêuticos por dia da semana e acompanhe dor e evolução.',isis:'A Ísis monta programas de exercícios a partir da dor e dos registros de cada paciente, usa o Radar 369 e agenda seus atendimentos.',exercises:true},
+ nutricao:{plans:'Dietas',plansSummary:'Monte planos alimentares por refeição, com substituições, e acompanhe seus pacientes.',ia:'Dietas com IA',isis:'A Ísis monta e ajusta dietas por refeição, considera os treinos registrados, usa o Radar 369 e agenda suas consultas.',exercises:false},
+ psicologia:{ia:null,isis:'A Ísis organiza sua agenda, prepara mensagens de acompanhamento e ideias de conteúdo, acompanha a adesão e traz o Radar 369. Sem diagnóstico.',exercises:false},
+}
+export function menuFor(kind:RoleKind,specialty?:string|null){
+ const base=menus[kind],cfg=kind==='parceiro'&&specialty?proLabels[specialty]:undefined
+ if(!cfg)return base
+ return base.flatMap(item=>{
+  if(item.id==='treinos')return specialty==='psicologia'?[]:[{...item,label:cfg.plans??item.label,summary:cfg.plansSummary??item.summary}]
+  if(item.id==='ia')return cfg.ia===null?[]:[{...item,label:cfg.ia??item.label}]
+  if(item.id==='meus-exercicios')return cfg.exercises?[item]:[]
+  if(item.id==='isis')return [{...item,summary:cfg.isis}]
+  return [item]
+ })
+}
+export function roleMenu(profile:Pick<OwnProfile,'role'|'approved'>,specialty?:string|null){return menuFor(roleKind(profile),specialty)}
+export function pickView(profile:Pick<OwnProfile,'role'|'approved'>,wanted:string,specialty?:string|null){
+ return roleMenu(profile,specialty).some(item=>item.id===wanted)?wanted:'inicio'
 }
 
 // Explicação curta de cada tela, em linguagem simples (botão "?" no topo).
@@ -137,8 +156,8 @@ const titles:Record<RoleKind,{badge:string,title:string,text:string}>={
 
 function firstName(name:string){return name.trim().split(/\s+/)[0]||'você'}
 
-export function RoleShell({profile,view,onView,busy,onRefresh,onLogout,children,badges={}}:{profile:Pick<OwnProfile,'role'|'approved'|'display_name'>,view:string,onView:(id:string)=>void,busy:boolean,onRefresh:()=>void,onLogout:()=>void,children:React.ReactNode,badges?:Record<string,number>}){
- const kind=roleKind(profile),menu=menus[kind],current=menu.find(item=>item.id===view)||inicio
+export function RoleShell({profile,view,onView,busy,onRefresh,onLogout,children,badges={},specialty}:{specialty?:string|null,profile:Pick<OwnProfile,'role'|'approved'|'display_name'>,view:string,onView:(id:string)=>void,busy:boolean,onRefresh:()=>void,onLogout:()=>void,children:React.ReactNode,badges?:Record<string,number>}){
+ const kind=roleKind(profile),menu=menuFor(kind,specialty),current=menu.find(item=>item.id===view)||inicio
  const [help,setHelp]=React.useState(false)
  React.useEffect(()=>{setHelp(false)},[current.id])
  return <div className="role-home mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-[230px_minmax(0,1fr)]" data-role={kind}>
@@ -173,7 +192,7 @@ export function RoleShell({profile,view,onView,busy,onRefresh,onLogout,children,
  </div>
 }
 
-export function RoleOverview({profile,onView,highlights,feed,journey}:{profile:Pick<OwnProfile,'role'|'approved'>,onView:(id:string)=>void,highlights?:React.ReactNode,feed?:React.ReactNode,journey?:React.ReactNode}){
+export function RoleOverview({profile,onView,highlights,feed,journey,specialty}:{specialty?:string|null,profile:Pick<OwnProfile,'role'|'approved'>,onView:(id:string)=>void,highlights?:React.ReactNode,feed?:React.ReactNode,journey?:React.ReactNode}){
  const kind=roleKind(profile),info=titles[kind]
  return <div className="space-y-5">
   <section className="rounded-[12px_30px_12px_30px] bg-[#33325a] p-6 text-[#f7f6f2]">
@@ -185,7 +204,7 @@ export function RoleOverview({profile,onView,highlights,feed,journey}:{profile:P
   {highlights}
   {feed}
   {(()=>{const cards=<div className="grid gap-3 sm:grid-cols-2">
-   {menus[kind].filter(item=>item.id!=='inicio').map(item=>{const Icon=item.icon
+   {menuFor(kind,specialty).filter(item=>item.id!=='inicio').map(item=>{const Icon=item.icon
     return <button key={item.id} type="button" onClick={()=>onView(item.id)} className="flex min-h-11 items-start gap-3 rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4 text-left hover:border-[#a5ce41]">
      <span className="rounded-full bg-[#eeedf4] p-2"><Icon aria-hidden="true" className="h-5 w-5"/></span>
      <span><span className="block font-bold">{item.label}</span><span className="block text-sm text-[#626274]">{item.summary}</span></span>

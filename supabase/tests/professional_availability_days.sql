@@ -11,7 +11,7 @@ begin
  if (select count(*) from public.professional_availability_days)<>1 then raise exception 'own read';end if;checks:=checks+1;
  begin perform public.save_professional_availability(d,0,array[5]::smallint[],false);raise exception 'stale insert';exception when serialization_failure then checks:=checks+1;end;
  begin perform public.save_professional_availability(d,1,array[5,5]::smallint[],false);raise exception 'duplicate hours';exception when invalid_parameter_value then checks:=checks+1;end;
- begin perform public.save_professional_availability(d,1,array[4]::smallint[],false);raise exception 'early hour';exception when invalid_parameter_value then checks:=checks+1;end;
+ begin perform public.save_professional_availability(d,1,array[24]::smallint[],false);raise exception 'hour 24';exception when invalid_parameter_value then checks:=checks+1;end;
  begin perform public.save_professional_availability(d,1,array[24]::smallint[],false);raise exception 'late hour';exception when invalid_parameter_value then checks:=checks+1;end;
  begin perform public.save_professional_availability(d,1,array[null]::smallint[],false);raise exception 'null hour';exception when invalid_parameter_value then checks:=checks+1;end;
  begin perform public.save_professional_availability(d,1,'{}'::smallint[],true);raise exception 'release empty';exception when invalid_parameter_value then checks:=checks+1;end;

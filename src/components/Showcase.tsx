@@ -1,3 +1,4 @@
+import {BookingPicker} from '@/components/Agenda'
 import {VerifiedBadge} from '@/components/Verification'
 import {verifiedPartners} from '@/lib/supabase/verification'
 import {RatingBadge,RatingLine,ReviewList} from '@/components/Reviews'
@@ -94,6 +95,7 @@ export function ShowcaseView({professionalId,disabled,canRequest,onBack,onReques
     :canRequest?<Button type="button" disabled={disabled||busy} onClick={()=>void request()} className="bg-[#a5ce41] text-[#33325a] hover:bg-[#b5db5d]">Quero ser acompanhado</Button>
     :<p className="text-sm">Você já tem um profissional. Para escolher outro, encerre o acompanhamento atual em "Seus profissionais".</p>}
    </div>
+   <BookingPicker key={'bk'+data.professional_id} professionalId={data.professional_id} professionalName={data.display_name}/>
    {[['Sobre',data.bio],['Formação',data.education],['Experiência',data.experience]].filter(([,v])=>v).map(([title,value])=><section key={title as string} className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4"><h3 className="font-extrabold">{title}</h3><p className="mt-1 whitespace-pre-line">{value}</p></section>)}
    {!data.bio&&!data.education&&<p className="text-sm text-[#626274]">Este profissional ainda está completando a vitrine.</p>}
    {data.videos.length>0&&<section className="space-y-2"><h3 className="text-lg font-extrabold">Vídeos</h3><div className="grid gap-3 md:grid-cols-2">{data.videos.map(v=><div key={v.youtube_id} className="space-y-1"><YoutubePlayer id={v.youtube_id} title={v.title}/><p className="text-sm font-semibold">{v.title}</p></div>)}</div></section>}
