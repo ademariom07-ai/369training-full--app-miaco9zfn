@@ -22,7 +22,6 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
   `ASSISTANT_NAME` (src/lib/supabase/isis.ts) e `NAME` (função).
 
 ## Pendências do proprietário
-- Agenda nova e Ísis por área: rodar SQL 47 e publicar a nova versão da função Isis.
 - Supabase: 20 aplicado; 21 (teste da Ísis) opcional.
 - Supabase: colar 13/14 (Fase 3) se ainda não colou; publicar a função `routine-ai` e o segredo `ANTHROPIC_API_KEY`
   (opcional `ROUTINE_MODEL=claude-haiku-5-5` para custo mínimo).
@@ -71,11 +70,11 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
 - Radar 369 (parceiro e admin): estudos reais do PubMed (metanálises, revisões, ensaios; artes marciais aceita outros tipos),
   resumidos por IA (resumo, na prática, ideia de conteúdo), nível de evidência pelo tipo de publicação, link do original.
   Semanal (segunda 02:00 UTC) ou "Atualizar agora" no admin; admin oculta itens e publica notas de conselho.
-- Agenda (aguardando SQL 47): parceiro cadastra serviços (duração, valor, sinal %), regras (quem agenda, antecedência,
+- Agenda (publicada e testada): parceiro cadastra serviços (duração, valor, sinal %), regras (quem agenda, antecedência,
   cancelamento, como pagar o sinal); "Liberar dia" abre 00h–23h e ele bloqueia o que não quer; aluno agenda pela vitrine
   (aguardando sinal → parceiro confirma), vê em "Minha agenda" e cancela; parceiro agenda os próprios alunos; avisos push.
   A 369 ainda não cobra: o sinal é pago direto ao parceiro. A agenda antiga (preço único, reservas do piloto) saiu da tela.
-- Ísis por área (aguardando publicação): treinos, fisioterapia, artes marciais, dietas (nutrição) e psicologia sem prescrição;
+- Ísis por área (publicada e testada): treinos, fisioterapia, artes marciais, dietas (nutrição) e psicologia sem prescrição;
   usa o Radar da área e mexe na agenda a pedido. Menu e atalhos do parceiro mudam conforme a área.
 - Termos e LGPD (publicado e testado): documentos versionados (Termos de Uso, Termos do Parceiro,
   Política de Privacidade, Consentimento de dados de saúde), editados e publicados no admin › Termos e LGPD. Aceite ÚNICO por
