@@ -1,0 +1,48 @@
+import type {SupabaseClient} from '@supabase/supabase-js'
+import type {Database} from './database.types'
+import {getSupabaseClient} from './client'
+import {verifiedIdentity,assertSessionUnchanged} from './profiles'
+
+// Sinal pago online direto na conta do parceiro (migração 20261211120000 + Edge Function "pagamentos").
+type Client=SupabaseClient<Database>
+export type PaymentAccount={provider:string|null,account_id:string|null,status:'conectado'|'desconectado'|'erro'|'nao_conectado',connected_at:string|null,fee_percent:number}
+export type PaymentOption={appointment_id:string,can_pay_online:boolean,paid:boolean,pending_url:string|null}
+export const providerLabels:Record<string,string>={mercadopago:'Mercado Pago',asaas:'Asaas'}
+const known=['Comissão de 0 a 30%.','A agenda é para parceiros aprovados.']
+const fail=(error:{message?:string}|null,fallback:string)=>Error(error?.message&&known.includes(error.message)?error.message:fallback)
+async function call<T>(client:Client,task:()=>PromiseLike<{data:T|null,error:{message?:string}|null}>,fallback:string,allowNull=false):Promise<T>{
+ const actor=await verifiedIdentity(client),result=await task();await assertSessionUnchanged(client,actor)
+ if(result.error||(!allowNull&&(result.data===null||result.data===undefined)))throw fail(result.error,fallback)
+ return result.data as T
+}
+async function invoke(body:Record<string,unknown>,fallback:string,client:Client){
+ await verifiedIdentity(client)
+ const r=await client.functions.invoke('pagamentos',{body})
+ if(r.error){let m=fallback;const ctx=(r.error as {context?:Response}).context;if(ctx?.status===404)m='O pagamento online ainda não foi ativado pela 369.';try{const b=ctx?await ctx.json():null;if(b?.message&&String(b.message).length<200)m=b.message}catch{/* sem corpo */}throw Error(m)}
+ const url=(r.data as {url?:unknown})?.url
+ if(typeof url!=='string'||!/^https:\/\/[^\s]+$/.test(url))throw Error(fallback)
+ return url
+}
+export async function myPaymentAccount(client:Client=getSupabaseClient()):Promise<PaymentAccount>{
+ const rows=await call(client,()=>client.rpc('my_payment_account'),'Não foi possível carregar.')
+ return (Array.isArray(rows)?rows[0]:rows) as PaymentAccount
+}
+export async function disconnectPayments(client:Client=getSupabaseClient()){await call(client,()=>client.rpc('disconnect_payment_account'),'Não foi possível desconectar.',true)}
+// Parceiro: vai para a página do provedor autorizar (volta para a agenda).
+export async function connectPayments(client:Client=getSupabaseClient()){window.location.assign(await invoke({acao:'conectar'},'Não foi possível iniciar a conexão.',client))}
+// Aluno: vai para a página de pagamento do sinal (Pix ou cartão).
+export async function payDeposit(appointmentId:string,client:Client=getSupabaseClient()){window.location.assign(await invoke({acao:'pagar',appointment_id:appointmentId},'Não foi possível abrir o pagamento.',client))}
+export async function myPaymentOptions(client:Client=getSupabaseClient()):Promise<Record<string,PaymentOption>>{
+ const {data,error}=await client.rpc('my_payment_options')
+ if(error||!Array.isArray(data))return {}
+ return Object.fromEntries((data as PaymentOption[]).map(o=>[o.appointment_id,o]))
+}
+export async function adminPaymentSettings(client:Client=getSupabaseClient()){
+ const rows=await call(client,()=>client.rpc('admin_payment_settings'),'Não foi possível carregar.')
+ return (Array.isArray(rows)?rows[0]:rows) as {fee_percent:number,connected_partners:number,paid_last_30d:number}
+}
+export async function adminSetPaymentFee(percent:number,client:Client=getSupabaseClient()){await call(client,()=>client.rpc('admin_set_payment_fee',{p_percent:percent}),'Não foi possível salvar.',true)}
+// Lê e limpa o aviso de volta do provedor (?mp=ok, ?pagamento=ok) do endereço.
+export function takeReturnFlag(name:'mp'|'pagamento'){
+ try{const u=new URL(window.location.href),v=u.searchParams.get(name);if(!v)return null;u.searchParams.delete(name);window.history.replaceState(null,'',u.pathname+u.search+u.hash);return v}catch{return null}
+}

@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react'
 import {CalendarCheck,CalendarDays,ChevronLeft,ChevronRight,Clock,Settings2,Tag} from 'lucide-react'
 import {Button} from '@/components/ui/button'
+import {adminPaymentSettings,adminSetPaymentFee,connectPayments,disconnectPayments,myPaymentAccount,myPaymentOptions,payDeposit,providerLabels,takeReturnFlag,type PaymentAccount,type PaymentOption} from '@/lib/supabase/payments'
 import {Input} from '@/components/ui/input'
 import {ALL_HOURS,addDays,bookAppointment,bookableServices,bookableSlots,busyHours,cancelMyAppointment,dayLabel,depositOf,hourLabel,lateCancel,listMyServices,modeLabels,money,myAgendaSettings,
  myAppointments,parseMoney,proAgendaDays,proAppointments,proBook,proSetAppointment,saveAgendaDay,saveAgendaSettings,saveService,spDay,spToday,statusLabels,timeLabel,
@@ -47,6 +48,25 @@ function Services({onChanged}:{onChanged:()=>void}){
    <div><p className="font-bold">{s.name}{!s.active&&' (inativo)'}</p><p className="text-sm text-[#626274]">{s.duration_min} min · {modeLabels[s.mode]} · {money(s.price_cents)}{s.deposit_percent>0?` · sinal ${s.deposit_percent}% (${money(depositOf(s.price_cents,s.deposit_percent))})`:' · sem sinal'}</p></div>
    <Button type="button" variant="outline" onClick={()=>setEdit({service_id:s.service_id,name:s.name,description:s.description??'',duration_min:s.duration_min,price:centsText(s.price_cents),deposit_percent:String(s.deposit_percent),mode:s.mode,active:s.active})}>Editar</Button></li>)}</ul>}
  </div>
+}
+
+function OnlinePayments({flag}:{flag:string|null}){
+ const [acc,setAcc]=useState<PaymentAccount|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const load=useCallback(()=>{myPaymentAccount().then(setAcc).catch(()=>setAcc(null))},[])
+ useEffect(()=>{load()},[load])
+ const on=acc?.status==='conectado'
+ async function connect(){setBusy(true);setError('');try{await connectPayments()}catch(err){setError(errorText(err,'Não foi possível iniciar a conexão.'));setBusy(false)}}
+ async function disconnect(){if(!window.confirm('Desconectar? Os alunos voltam a combinar o sinal com você por fora.'))return;setBusy(true);try{await disconnectPayments();load()}catch(err){setError(errorText(err,'Não foi possível desconectar.'))}finally{setBusy(false)}}
+ return <section className={card+' space-y-2'+(on?' border-[#a5ce41]':'')} aria-label="Receber o sinal online">
+  <h3 className="font-extrabold">Receber o sinal online</h3>
+  {flag==='ok'&&<p role="status" className="rounded-md bg-[#f4f9e8] p-2 text-sm font-semibold">Conta conectada! Agora o aluno paga o sinal pelo app e o horário confirma sozinho.</p>}
+  {flag==='erro'&&<p role="alert" className="rounded-md bg-amber-50 p-2 text-sm">A conexão não foi concluída. Tente de novo.</p>}
+  {on?<><p className="text-sm">✓ Conectado ao <b>{providerLabels[acc!.provider||'']||acc!.provider}</b>. O aluno paga o sinal por Pix ou cartão e o dinheiro cai <b>direto na sua conta</b>. O agendamento confirma sozinho quando o pagamento é aprovado.{acc!.fee_percent>0&&` Taxa da 369 sobre o sinal: ${acc!.fee_percent}% (além da tarifa do ${providerLabels[acc!.provider||'']||'provedor'}).`}</p>
+    <Button type="button" variant="outline" disabled={busy} onClick={()=>void disconnect()}>Desconectar</Button></>
+   :<><p className="text-sm">Conecte sua conta do <b>Mercado Pago</b> para o aluno pagar o sinal pelo app (Pix ou cartão). O dinheiro cai direto na sua conta e o horário confirma sozinho. Sem conectar, continua como hoje: o sinal é combinado por fora e você confirma à mão.</p>
+    <Button type="button" disabled={busy} onClick={()=>void connect()}>{busy?'Abrindo…':'Conectar Mercado Pago'}</Button></>}
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+ </section>
 }
 
 function Rules(){
@@ -155,13 +175,14 @@ function Upcoming(){
 }
 
 export default function ProAgenda({owner,students}:{owner:string,students:Student[]}){
- const [tab,setTab]=useState<'agenda'|'servicos'|'regras'>('agenda'),[v,setV]=useState(0)
+ const [flag]=useState(()=>takeReturnFlag('mp'))
+ const [tab,setTab]=useState<'agenda'|'servicos'|'regras'>(flag?'regras':'agenda'),[v,setV]=useState(0)
  const tabs=[['agenda','Agenda',CalendarDays],['servicos','Serviços e valores',Tag],['regras','Regras',Settings2]] as const
  return <section className="space-y-4" aria-label="Minha agenda" key={owner}>
   <h2 className="text-xl font-bold">Minha agenda</h2>
   <Upcoming key={'up'+v}/>
   <div className="flex flex-wrap gap-2" role="tablist">{tabs.map(([id,label,Icon])=><Button key={id} type="button" role="tab" aria-selected={tab===id} variant={tab===id?'default':'outline'} onClick={()=>setTab(id)}><Icon aria-hidden="true" className="mr-1 h-4 w-4"/>{label}</Button>)}</div>
-  {tab==='agenda'?<DayPlanner key={'dp'+v} students={students.filter(s=>s.state==='active')}/>:tab==='servicos'?<Services onChanged={()=>setV(n=>n+1)}/>:<Rules/>}
+  {tab==='agenda'?<DayPlanner key={'dp'+v} students={students.filter(s=>s.state==='active')}/>:tab==='servicos'?<Services onChanged={()=>setV(n=>n+1)}/>:<div className="space-y-3"><OnlinePayments flag={flag}/><Rules/></div>}
   <p className="text-xs text-[#626274]">Dica: peça à Ísis, por exemplo, “agenda a Célia quinta às 7h na aula individual” ou “libera sábado das 8h às 12h”.</p>
  </section>
 }
@@ -170,15 +191,16 @@ export default function ProAgenda({owner,students}:{owner:string,students:Studen
 // Na vitrine do profissional: escolher serviço, dia e horário.
 export function BookingPicker({professionalId,professionalName}:{professionalId:string,professionalName:string}){
  const today=spToday(),[services,setServices]=useState<BookableService[]|null>(null),[svc,setSvc]=useState<BookableService|null>(null),[from,setFrom]=useState(today)
- const [slots,setSlots]=useState<{day:string,hours:number[]}[]|null>(null),[pick,setPick]=useState<{day:string,hour:number}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<{status:string,deposit:number}|null>(null)
+ const [slots,setSlots]=useState<{day:string,hours:number[]}[]|null>(null),[pick,setPick]=useState<{day:string,hour:number}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<{id:string,status:string,deposit:number,online:boolean}|null>(null)
  useEffect(()=>{bookableServices(professionalId).then(setServices).catch(()=>setServices([]))},[professionalId])
  useEffect(()=>{if(!svc)return;setSlots(null);setPick(null);bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(err=>{setSlots([]);setError(errorText(err,'Não foi possível carregar os horários.'))})},[svc,from,professionalId])
  if(!services||!services.length)return null
  if(!services[0].can_book)return <section className={card+' text-sm'}><h3 className="font-extrabold">Agendar</h3><p>{professionalName} agenda só os próprios alunos. Peça o acompanhamento ou mande uma mensagem.</p></section>
- async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});setDone({status:r.status,deposit:r.deposit_cents})}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
+ async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});const opt=r.status==='aguardando_sinal'?(await myPaymentOptions())[r.appointment_id]:undefined;setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents,online:!!opt?.can_pay_online})}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
  if(done&&svc)return <section className={card+' space-y-2 border-[#a5ce41]'} role="status"><h3 className="font-extrabold">Agendado! ✓</h3>
   <p>{svc.name} · <span className="capitalize">{dayLabel(pick!.day)}</span> às {hourLabel(pick!.hour)}.</p>
-  {done.status==='aguardando_sinal'?<p className="rounded-md bg-amber-50 p-2 text-sm"><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. {svc.payment_info||'O profissional vai informar como pagar pelo chat.'} Assim que ele confirmar, você recebe um aviso.</p>:<p className="text-sm">Já está confirmado. Você recebe um aviso se algo mudar.</p>}
+  {done.status==='aguardando_sinal'?(done.online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. Pague agora por Pix ou cartão: o horário confirma sozinho.</p><PayButton id={done.id} amount={done.deposit}/></div>
+   :<p className="rounded-md bg-amber-50 p-2 text-sm"><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. {svc.payment_info||'O profissional vai informar como pagar pelo chat.'} Assim que ele confirmar, você recebe um aviso.</p>):<p className="text-sm">Já está confirmado. Você recebe um aviso se algo mudar.</p>}
   <p className="text-xs text-[#626274]">Acompanhe em “Minha agenda”. Cancelamento sem perder o sinal até {svc.cancel_hours}h antes.</p></section>
  return <section className={card+' space-y-3'} aria-label="Agendar horário"><h3 className="flex items-center gap-2 font-extrabold"><Clock aria-hidden="true" className="h-5 w-5"/>Agendar um horário</h3>
   <div className="space-y-2">{services.map(s=><button key={s.service_id} type="button" aria-pressed={svc?.service_id===s.service_id} onClick={()=>{setSvc(s);setFrom(today);setError('')}} className={'block w-full rounded-[10px_22px_10px_22px] border p-3 text-left '+(svc?.service_id===s.service_id?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white')}>
@@ -198,10 +220,18 @@ export function BookingPicker({professionalId,professionalName}:{professionalId:
  </section>
 }
 
+function PayButton({id,amount}:{id:string,amount:number}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState('')
+ async function pay(){setBusy(true);setError('');try{await payDeposit(id)}catch(err){setError(errorText(err,'Não foi possível abrir o pagamento.'));setBusy(false)}}
+ return <div className="space-y-1"><Button type="button" disabled={busy} onClick={()=>void pay()}>{busy?'Abrindo o pagamento…':`Pagar sinal de ${money(amount)} (Pix ou cartão)`}</Button>{error&&<p role="alert" className="text-sm">{error}</p>}
+  <p className="text-xs text-[#626274]">Você vai para a página segura do Mercado Pago. O valor vai direto para o profissional.</p></div>
+}
+
 // "Minha agenda" do aluno.
 export function MyAppointments({owner}:{owner:string}){
- const [list,setList]=useState<MyAppointment[]|null>(null),[error,setError]=useState('')
- const load=useCallback(()=>{myAppointments().then(setList).catch(err=>{setList([]);setError(errorText(err,'Não foi possível carregar.'))})},[])
+ const [list,setList]=useState<MyAppointment[]|null>(null),[error,setError]=useState(''),[opts,setOpts]=useState<Record<string,PaymentOption>>({}),[flag]=useState(()=>takeReturnFlag('pagamento'))
+ const load=useCallback(()=>{myAppointments().then(setList).catch(err=>{setList([]);setError(errorText(err,'Não foi possível carregar.'))});myPaymentOptions().then(setOpts).catch(()=>{})},[])
+ useEffect(()=>{if(flag!=='ok'&&flag!=='pendente')return;const t=setInterval(load,8000);const stop=setTimeout(()=>clearInterval(t),90000);return()=>{clearInterval(t);clearTimeout(stop)}},[flag,load])
  useEffect(()=>{load()},[owner,load])
  async function cancel(a:MyAppointment){const late=lateCancel(a.starts_at,a.cancel_hours)
   const r=window.prompt((late&&a.deposit_cents>0?`Atenção: faltam menos de ${a.cancel_hours}h. O sinal pode não ser devolvido.\n\n`:'')+'Motivo do cancelamento (opcional):','');if(r===null)return
@@ -211,12 +241,30 @@ export function MyAppointments({owner}:{owner:string}){
  const item=(a:MyAppointment)=><li key={a.appointment_id} className={card+' space-y-1 p-3'+(a.status==='cancelado'?' opacity-60':'')}>
   <p className="flex flex-wrap items-center gap-2"><b className="capitalize">{dayLabel(spDay(a.starts_at))} · {timeLabel(a.starts_at)}</b><Badge status={a.status}/></p>
   <p className="text-sm">{a.service_name} com <b>{a.professional_name}</b> · {modeLabels[a.mode]} · {money(a.price_cents)}</p>
-  {a.status==='aguardando_sinal'&&<p className="rounded-md bg-amber-50 p-2 text-sm">Falta o sinal de <b>{money(a.deposit_cents)}</b>. {a.payment_info||'Combine o pagamento pelo chat com o profissional.'}</p>}
+  {opts[a.appointment_id]?.paid&&<p className="text-sm font-semibold text-[#4d6b14]">✓ Sinal pago</p>}
+  {a.status==='aguardando_sinal'&&!opts[a.appointment_id]?.paid&&(opts[a.appointment_id]?.can_pay_online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Falta o sinal de <b>{money(a.deposit_cents)}</b> para confirmar.</p><PayButton id={a.appointment_id} amount={a.deposit_cents}/></div>
+   :<p className="rounded-md bg-amber-50 p-2 text-sm">Falta o sinal de <b>{money(a.deposit_cents)}</b>. {a.payment_info||'Combine o pagamento pelo chat com o profissional.'}</p>)}
   {a.cancel_reason&&<p className="text-sm">Motivo: {a.cancel_reason}</p>}
   {(a.status==='aguardando_sinal'||a.status==='confirmado')&&new Date(a.starts_at).getTime()>now&&<Button type="button" variant="outline" onClick={()=>void cancel(a)}>Cancelar</Button>}</li>
  return <section className="space-y-3" aria-label="Minha agenda"><h2 className="text-xl font-bold">Minha agenda</h2>
   {error&&<p role="alert">{error}</p>}
+  {flag==='ok'&&<p role="status" className="rounded-md bg-[#f4f9e8] p-3 font-semibold">Pagamento recebido! A confirmação do horário aparece aqui em instantes.</p>}
+  {flag==='pendente'&&<p role="status" className="rounded-md bg-amber-50 p-3">Pagamento em análise (ex.: Pix aguardando). Assim que for aprovado, o horário confirma sozinho.</p>}
+  {flag==='erro'&&<p role="alert" className="rounded-md bg-amber-50 p-3">O pagamento não foi concluído. Você pode tentar de novo abaixo.</p>}
   {next.length?<ul className="space-y-2">{next.map(item)}</ul>:<p className={card+' text-sm'}>Nenhum horário marcado. Para agendar, abra a vitrine de um profissional em “Encontrar profissionais”.</p>}
   {past.length>0&&<details><summary className="min-h-11 cursor-pointer py-2 font-bold">Anteriores e cancelados</summary><ul className="space-y-2">{past.map(item)}</ul></details>}
+ </section>
+}
+
+// Admin: comissão da 369 sobre o sinal pago online.
+export function AdminPayments(){
+ const [s,setS]=useState<{fee_percent:number,connected_partners:number,paid_last_30d:number}|null>(null),[fee,setFee]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState('')
+ useEffect(()=>{adminPaymentSettings().then(r=>{setS(r);setFee(String(r.fee_percent))}).catch(err=>setError(errorText(err,'Não foi possível carregar.')))},[])
+ async function save(){const n=Number(fee);if(!Number.isInteger(n)||n<0||n>30){setError('Comissão de 0 a 30%.');return}setBusy(true);setError('');setNote('');try{await adminSetPaymentFee(n);setNote('Comissão salva. Vale para os próximos pagamentos.')}catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
+ return <section className="space-y-3" aria-label="Pagamentos online"><h2 className="text-xl font-bold">Pagamentos online do sinal</h2>
+  <p className="text-sm">O aluno paga o sinal pelo app e o dinheiro cai direto na conta do parceiro que conectou o Mercado Pago. A 369 pode reter uma comissão sobre o sinal.</p>
+  {s&&<p className="text-sm text-[#626274]">{s.connected_partners} parceiro(s) com conta conectada · {s.paid_last_30d} sinal(is) pago(s) nos últimos 30 dias.</p>}
+  <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void save()}}><label className="block text-sm font-semibold">Comissão da 369 sobre o sinal (%)<Input inputMode="numeric" maxLength={2} value={fee} onChange={e=>setFee(e.target.value.replace(/\D/g,''))}/></label><Button type="submit" disabled={busy||!s}>Salvar</Button></form>
+  {error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
  </section>
 }

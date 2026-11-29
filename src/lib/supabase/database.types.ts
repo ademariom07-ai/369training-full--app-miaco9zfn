@@ -836,6 +836,11 @@ export type Database = {
       cancel_my_appointment: { Args: { p_id: string; p_reason: string | null }; Returns: undefined }
       menu_badges: { Args: Record<string, never>; Returns: unknown }
       mark_menu_seen: { Args: { p_area: string }; Returns: undefined }
+      my_payment_account: { Args: Record<string, never>; Returns: { provider: string | null; account_id: string | null; status: string; connected_at: string | null; fee_percent: number }[] }
+      disconnect_payment_account: { Args: Record<string, never>; Returns: undefined }
+      my_payment_options: { Args: Record<string, never>; Returns: { appointment_id: string; can_pay_online: boolean; paid: boolean; pending_url: string | null }[] }
+      admin_payment_settings: { Args: Record<string, never>; Returns: { fee_percent: number; connected_partners: number; paid_last_30d: number }[] }
+      admin_set_payment_fee: { Args: { p_percent: number }; Returns: undefined }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }

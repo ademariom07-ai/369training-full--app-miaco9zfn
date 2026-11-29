@@ -22,8 +22,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
   `ASSISTANT_NAME` (src/lib/supabase/isis.ts) e `NAME` (função).
 
 ## Pendências do proprietário
-- Rodar SQL 49 (números no menu). Lembretes da agenda (48) aplicados; conferir push no PC.
-- Pagamentos (futuro): Mercado Pago agora, Asaas depois — fazer camada única de pagamento (provedor trocável) com webhook confirmando o sinal.
+- Pagamentos: rodar SQL 50, criar a aplicação no Mercado Pago Developers, secrets MP_CLIENT_ID/MP_CLIENT_SECRET, publicar a função "pagamentos" (Verify JWT desligado) e testar com valor baixo. Estorno ainda manual pelo painel do Mercado Pago.
 - Supabase: 20 aplicado; 21 (teste da Ísis) opcional.
 - Supabase: colar 13/14 (Fase 3) se ainda não colou; publicar a função `routine-ai` e o segredo `ANTHROPIC_API_KEY`
   (opcional `ROUTINE_MODEL=claude-haiku-5-5` para custo mínimo).

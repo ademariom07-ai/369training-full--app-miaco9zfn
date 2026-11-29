@@ -44,6 +44,7 @@ const PushSettings=lazy(()=>import('@/components/PushSettings'))
 const DeleteMyAccount=lazy(()=>import('@/components/DeleteMyAccount'))
 const Radar=lazy(()=>import('@/components/Radar'))
 const ProAgenda=lazy(()=>import('@/components/Agenda'))
+const AdminPayments=lazy(()=>import('@/components/Agenda').then(m=>({default:m.AdminPayments})))
 const MyAppointments=lazy(()=>import('@/components/Agenda').then(m=>({default:m.MyAppointments})))
 const AdminLegal=lazy(()=>import('@/components/Legal'))
 const LegalGate=lazy(()=>import('@/components/Legal').then(m=>({default:m.LegalGate})))
@@ -187,7 +188,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    participantes:()=>panel(<AdminParticipantOverview key={'overview'+profile.id} owner={profile.id} disabled={busy}/>),
    servicos:()=>panel(<AdminServiceIntake key={'intake'+profile.id} owner={profile.id} disabled={busy}/>),
    videos:()=>panel(<SupabaseVideoPilot key={'video'+profile.id} owner={profile.id} disabled={busy}/>),
-   financeiro:()=><>{panel(<><h2 className="text-xl font-bold">Financeiro</h2><p>Os parâmetros financeiros salvos como rascunho não ativam pagamentos ou distribuição de cashback.</p><HoldPolicy key={profile.id} owner={profile.id} disabled={busy}/></>)}{panel(<CashbackPolicyDrafts key={'cashdraft'+profile.id} owner={profile.id} disabled={busy}/>)}{panel(reservations)}{panel(wallet)}</>,
+   financeiro:()=><>{panel(<AdminPayments key={'ap'+profile.id}/>)}{panel(<><h2 className="text-xl font-bold">Financeiro</h2><p>Os parâmetros financeiros salvos como rascunho não ativam pagamentos ou distribuição de cashback.</p><HoldPolicy key={profile.id} owner={profile.id} disabled={busy}/></>)}{panel(<CashbackPolicyDrafts key={'cashdraft'+profile.id} owner={profile.id} disabled={busy}/>)}{panel(reservations)}{panel(wallet)}</>,
    ranking:()=>panel(<RankingPolicyDrafts key={profile.id} owner={profile.id} disabled={busy} onSave={input=>controller.current!.saveRankingDraft(input)}/>),
   }
   return <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900"><RoleShell profile={profile} specialty={specialty} view={current} onView={id=>{if(id!=='mensagens')setChatWith(null);if(id==='alunos')setHubStudent(null);openView(id)}} badges={{...menuCounts,mensagens:unread}} busy={busy} onRefresh={()=>void controller.current?.refresh()} onLogout={logout}>
