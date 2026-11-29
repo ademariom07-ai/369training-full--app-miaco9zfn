@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {BookOpen,Bot,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 
@@ -68,6 +68,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'videos',label:'Vídeos — piloto',icon:Film,summary:'Biblioteca de vídeos em teste.'},
   {id:'esg',label:'Projetos ESG',icon:Leaf,summary:'Analise os projetos enviados.'},
   {id:'financeiro',label:'Financeiro',icon:Wallet,summary:'Reservas, cashback (rascunho) e carteira.'},
+  {id:'termos-admin',label:'Termos e LGPD',icon:Scale,summary:'Termos de Uso, Política de Privacidade, aceite único e o agente jurídico que acompanha as leis.'},
   {id:'radar-admin',label:'Radar 369',icon:FlaskConical,summary:'Estudos da semana para os parceiros: atualizar agora, ocultar itens e publicar notas.'},
   {id:'prototipo',label:'Protótipo antigo',icon:History,summary:'Demonstração com dados fictícios usada antes do app real. Só referência.'},
   {id:'ranking',label:'Ranking — rascunhos',icon:Trophy,summary:'Regras de pontuação em preparação.'},
@@ -95,6 +96,7 @@ const helps:Record<string,string>={
  'desafios-pro':'Crie desafios para os seus alunos: marcar cada dia (ex.: alongamento), dias com treino registrado ou dias com a meta de água. Acompanhe o progresso de cada participante.',
  verificacoes:'Parceiros: confira as 3 fotos (documento, selfie com documento, selfie com a carteira do conselho) e o número no site do conselho; aprove ou recuse com motivo. As fotos são apagadas depois da decisão. CPFs: quem informou um CPF que já está em outra conta e pediu análise.',
  radar:'Toda semana a 369 busca estudos novos no PubMed (base oficial de artigos científicos) sobre a sua área e resume em português: o que o estudo achou, o nível de evidência, o que muda na prática e uma ideia de post. Sempre com o link do estudo original.',
+ 'termos-admin':'Edite e publique os documentos (cada publicação vira uma versão nova). Em "Aceite único" escolha quais documentos alunos e parceiros aceitam de uma vez só. O agente jurídico pesquisa toda segunda leis, normas da ANPD, decisões e resoluções dos conselhos e sugere ajustes — você revisa e decide.',
  'radar-admin':'Os estudos são buscados toda segunda às 2h (UTC) — domingo 23h em Brasília. "Atualizar agora" busca na hora. Oculte o que não fizer sentido e publique notas (ex.: resoluções dos conselhos) para uma área ou para todas.',
  prototipo:'Telas da demonstração antiga (antes do app real), com dados fictícios guardados só no navegador. Não mexe no banco. Fica aqui só como referência de ideias.',
  usuarios:'Busque por nome ou e-mail. Em "Pedidos de parceiro" você aprova ou recusa quem pediu para ser parceiro (com motivo). Também suspende ou reativa parceiros e exclui contas (pede o motivo e a confirmação com o e-mail). Se a conta tiver registros que precisam ficar guardados, ela é anonimizada e o login é bloqueado. Tudo fica no registro de ações.',

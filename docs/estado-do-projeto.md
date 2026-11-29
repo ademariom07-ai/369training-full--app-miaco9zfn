@@ -22,6 +22,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
   `ASSISTANT_NAME` (src/lib/supabase/isis.ts) e `NAME` (função).
 
 ## Pendências do proprietário
+- Termos e LGPD: rodar SQL 45 (e 46, teste), publicar a função "juridico" (Verify JWT desligado), completar os campos [PREENCHER] e publicar os 4 documentos no admin.
 - Supabase: 20 aplicado; 21 (teste da Ísis) opcional.
 - Supabase: colar 13/14 (Fase 3) se ainda não colou; publicar a função `routine-ai` e o segredo `ANTHROPIC_API_KEY`
   (opcional `ROUTINE_MODEL=claude-haiku-5-5` para custo mínimo).
@@ -70,6 +71,12 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
 - Radar 369 (parceiro e admin): estudos reais do PubMed (metanálises, revisões, ensaios; artes marciais aceita outros tipos),
   resumidos por IA (resumo, na prática, ideia de conteúdo), nível de evidência pelo tipo de publicação, link do original.
   Semanal (segunda 02:00 UTC) ou "Atualizar agora" no admin; admin oculta itens e publica notas de conselho.
+- Termos e LGPD (aguardando SQL 45/46 e a função "juridico"): documentos versionados (Termos de Uso, Termos do Parceiro,
+  Política de Privacidade, Consentimento de dados de saúde), editados e publicados no admin › Termos e LGPD. Aceite ÚNICO por
+  perfil (aluno: 3 documentos; parceiro: 4), configurável; novo aceite com "o que mudou" quando o admin publica exigindo.
+  Página pública /termos. Agente jurídico (IA com busca só em fontes oficiais) toda segunda 03:00 UTC ou "Analisar agora":
+  achados com link e sugestões de texto que viram rascunho; nunca publica sozinho. Textos iniciais são rascunhos com
+  [PREENCHER] (razão social, CNPJ, endereço, encarregado/DPO, e-mail, foro) — não publicam até completar. Revisão de advogado recomendada.
 
 ## Decisões e próximos passos
 - Análise do app do Skip (branch main): trazer na ordem 1) evolução (feito), 2) treino guiado com cronômetro e

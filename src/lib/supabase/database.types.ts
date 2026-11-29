@@ -809,6 +809,17 @@ export type Database = {
       list_radar: { Args: { p_specialty: string | null; p_page: number }; Returns: { item_id: string; kind: string; specialty: string; title: string; title_original: string | null; journal: string | null; pub_year: number | null; evidence: string | null; summary: string; practice: string | null; content_idea: string | null; url: string | null; week: string | null; hidden: boolean; created_at: string }[] }
       admin_hide_radar: { Args: { p_id: string; p_hide: boolean }; Returns: undefined }
       admin_save_radar_note: { Args: { p_specialty: string; p_title: string; p_body: string; p_url: string | null }; Returns: string }
+      my_legal_status: { Args: Record<string, never>; Returns: { role: string | null; bundle_version: number; required: boolean; intro: string | null; last_accepted_at: string | null; documents: unknown }[] }
+      accept_legal: { Args: { p_bundle_version: number; p_user_agent: string | null }; Returns: string }
+      legal_public_docs: { Args: Record<string, never>; Returns: { slug: string; title: string; audience: string; version: number; body: string; published_at: string }[] }
+      admin_list_legal: { Args: Record<string, never>; Returns: { doc_id: string; slug: string; title: string; audience: string; version: number; status: string; origin: string; changes: string | null; body: string; created_at: string; updated_at: string; published_at: string | null }[] }
+      admin_save_legal_draft: { Args: { p_slug: string; p_title: string; p_audience: string; p_body: string; p_changes: string | null; p_origin: string }; Returns: string }
+      admin_delete_legal_draft: { Args: { p_id: string }; Returns: undefined }
+      admin_publish_legal: { Args: { p_id: string; p_require_accept: boolean }; Returns: number }
+      admin_list_legal_bundles: { Args: Record<string, never>; Returns: { role: string; slugs: string[]; intro: string | null; version: number; updated_at: string; users_total: number; users_accepted: number }[] }
+      admin_save_legal_bundle: { Args: { p_role: string; p_slugs: string[]; p_intro: string | null; p_require_accept: boolean }; Returns: number }
+      admin_list_legal_reports: { Args: { p_page: number }; Returns: { report_id: string; status: string; summary: string | null; findings: unknown; proposals: unknown; sources: unknown; error: string | null; model: string | null; created_at: string; finished_at: string | null }[] }
+      admin_set_legal_report: { Args: { p_id: string; p_status: string }; Returns: undefined }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }
