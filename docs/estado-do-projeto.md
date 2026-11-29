@@ -22,7 +22,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
   `ASSISTANT_NAME` (src/lib/supabase/isis.ts) e `NAME` (função).
 
 ## Pendências do proprietário
-- Rodar SQL 48 (lembretes da agenda).
+- Rodar SQL 49 (números no menu). Lembretes da agenda (48) aplicados; conferir push no PC.
 - Pagamentos (futuro): Mercado Pago agora, Asaas depois — fazer camada única de pagamento (provedor trocável) com webhook confirmando o sinal.
 - Supabase: 20 aplicado; 21 (teste da Ísis) opcional.
 - Supabase: colar 13/14 (Fase 3) se ainda não colou; publicar a função `routine-ai` e o segredo `ANTHROPIC_API_KEY`
@@ -72,6 +72,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
 - Radar 369 (parceiro e admin): estudos reais do PubMed (metanálises, revisões, ensaios; artes marciais aceita outros tipos),
   resumidos por IA (resumo, na prática, ideia de conteúdo), nível de evidência pelo tipo de publicação, link do original.
   Semanal (segunda 02:00 UTC) ou "Atualizar agora" no admin; admin oculta itens e publica notas de conselho.
+- Menu: no celular, rodapé com 4 atalhos por perfil + "Menu" (lista vertical); no computador, menu vertical. Números de novidades em cada item.
 - Agenda (publicada e testada): parceiro cadastra serviços (duração, valor, sinal %), regras (quem agenda, antecedência,
   cancelamento, como pagar o sinal); "Liberar dia" abre 00h–23h e ele bloqueia o que não quer; aluno agenda pela vitrine
   (aguardando sinal → parceiro confirma), vê em "Minha agenda" e cancela; parceiro agenda os próprios alunos; avisos push.

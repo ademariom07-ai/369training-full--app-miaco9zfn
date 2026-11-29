@@ -1,3 +1,4 @@
+import {menuBadges,markMenuSeen,SEEN_AREAS} from '@/lib/supabase/badges'
 import {radarMySpecialty} from '@/lib/supabase/radar'
 import {PendingVideosNotice} from '@/components/VideoFeed'
 import {unreadTotal} from '@/lib/supabase/chat'
@@ -79,7 +80,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  const PRO_KEY='369:quero-ser-parceiro'
  const [accountType,setAccountType]=useState<'aluno'|'parceiro'>(()=>{try{return new URLSearchParams(window.location.search).get('perfil')==='parceiro'?'parceiro':'aluno'}catch{return 'aluno'}})
  const rememberType=()=>{try{if(mode==='signup'&&accountType==='parceiro')localStorage.setItem(PRO_KEY,'1');else if(mode==='signup')localStorage.removeItem(PRO_KEY)}catch{/* sem armazenamento */}}
- const [chatWith,setChatWith]=useState<string|null>(null),[unread,setUnread]=useState(0)
+ const [chatWith,setChatWith]=useState<string|null>(null),[unread,setUnread]=useState(0),[menuCounts,setMenuCounts]=useState<Record<string,number>>({})
  const [google,setGoogle]=useState(false),[myPhone,setMyPhone]=useState(''),[phoneDraft,setPhoneDraft]=useState(''),[phoneNote,setPhoneNote]=useState('')
  // Voltar do celular/navegador volta para a tela anterior do app, sem perder o lugar.
  useEffect(()=>{const back=()=>{setView(decodeURIComponent(window.location.hash.slice(1)));setMessage('');setNotice('')};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back)},[])
@@ -91,8 +92,9 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
   catch{setState({phase:'error',profile:null,busy:false,error:'O acesso está indisponível neste ambiente.'})}
  },[])
  useEffect(()=>{setLinkPage(1)},[state.profile?.id])
- const checkUnread=React.useCallback(()=>{unreadTotal().then(setUnread).catch(()=>{})},[])
- useEffect(()=>{setUnread(0);if(state.phase!=='ready'||!state.profile)return;checkUnread();const id=setInterval(()=>{if(document.visibilityState==='visible')checkUnread()},60000);return()=>clearInterval(id)},[state.phase,state.profile?.id,checkUnread])
+ useEffect(()=>{if(state.phase!=='ready'||!SEEN_AREAS[view])return;setMenuCounts(c=>({...c,[view]:0}));void markMenuSeen(view).catch(()=>{})},[view,state.phase,state.profile?.id])
+ const checkUnread=React.useCallback(()=>{unreadTotal().then(setUnread).catch(()=>{});menuBadges().then(setMenuCounts).catch(()=>{})},[])
+ useEffect(()=>{setUnread(0);setMenuCounts({});if(state.phase!=='ready'||!state.profile)return;checkUnread();const id=setInterval(()=>{if(document.visibilityState==='visible')checkUnread()},60000);return()=>clearInterval(id)},[state.phase,state.profile?.id,checkUnread])
  useEffect(()=>{setMyPhone('');setPhoneDraft('');setPhoneNote('');if(state.phase!=='ready'||!state.profile)return;let alive=true;readMyPhone().then(p=>{if(alive&&p){setMyPhone(p);setPhoneDraft(formatBrazilPhone(p))}}).catch(()=>{});return()=>{alive=false}},[state.phase,state.profile?.id])
  useEffect(()=>{setLinkOwner(null);setEnding(null);setName(state.profile?.display_name||'');setLinks([]);setLinkError('');setLinksLoading(false);let active=true
   if(state.phase==='ready'&&state.profile){
@@ -188,7 +190,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    financeiro:()=><>{panel(<><h2 className="text-xl font-bold">Financeiro</h2><p>Os parâmetros financeiros salvos como rascunho não ativam pagamentos ou distribuição de cashback.</p><HoldPolicy key={profile.id} owner={profile.id} disabled={busy}/></>)}{panel(<CashbackPolicyDrafts key={'cashdraft'+profile.id} owner={profile.id} disabled={busy}/>)}{panel(reservations)}{panel(wallet)}</>,
    ranking:()=>panel(<RankingPolicyDrafts key={profile.id} owner={profile.id} disabled={busy} onSave={input=>controller.current!.saveRankingDraft(input)}/>),
   }
-  return <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900"><RoleShell profile={profile} specialty={specialty} view={current} onView={id=>{if(id!=='mensagens')setChatWith(null);if(id==='alunos')setHubStudent(null);openView(id)}} badges={{mensagens:unread}} busy={busy} onRefresh={()=>void controller.current?.refresh()} onLogout={logout}>
+  return <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900"><RoleShell profile={profile} specialty={specialty} view={current} onView={id=>{if(id!=='mensagens')setChatWith(null);if(id==='alunos')setHubStudent(null);openView(id)}} badges={{...menuCounts,mensagens:unread}} busy={busy} onRefresh={()=>void controller.current?.refresh()} onLogout={logout}>
    {(state.error||message||notice)&&<div className="space-y-2">{alerts}</div>}
    <section aria-label={current} className="space-y-5"><Suspense fallback={<p role="status">Carregando…</p>}>{kind==='admin'?views[current]():<LegalGate key={'gate'+profile.id+profile.role+String(profile.approved)} owner={profile.id} onLogout={logout} refuseSlot={<DeleteMyAccount key={'delg'+profile.id} role={profile.role==='profissional'?'profissional':'aluno'}/>}>{views[current]()}</LegalGate>}</Suspense></section>
    {kind==='aluno'&&<Suspense fallback={null}><HydrationReminder key={'hr'+profile.id}/></Suspense>}

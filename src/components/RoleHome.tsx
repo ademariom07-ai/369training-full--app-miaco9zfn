@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {BookOpen,Bot,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 
@@ -156,25 +156,39 @@ const titles:Record<RoleKind,{badge:string,title:string,text:string}>={
 
 function firstName(name:string){return name.trim().split(/\s+/)[0]||'você'}
 
+// Rodapé do celular: os 4 mais usados de cada perfil + "Menu" (lista completa, vertical).
+const bottomIds:Record<RoleKind,[string,string][]>={
+ aluno:[['inicio','Início'],['treino','Treino'],['agenda','Agenda'],['mensagens','Mensagens']],
+ parceiro:[['inicio','Início'],['alunos','Alunos'],['agenda','Agenda'],['mensagens','Mensagens']],
+ parceiro_pendente:[['inicio','Início'],['cadastro','Cadastro'],['mensagens','Mensagens'],['perfil','Perfil']],
+ admin:[['inicio','Início'],['usuarios','Usuários'],['verificacoes','Verificações'],['mensagens','Mensagens']],
+}
+const Count=({n,label}:{n:number,label:string})=>n>0?<span className="ml-auto min-w-5 rounded-full bg-[#33325a] px-1.5 text-center text-xs font-bold text-[#f7f6f2]" aria-label={n+' '+label}>{n>99?'99+':n}</span>:null
+
 export function RoleShell({profile,view,onView,busy,onRefresh,onLogout,children,badges={},specialty}:{specialty?:string|null,profile:Pick<OwnProfile,'role'|'approved'|'display_name'>,view:string,onView:(id:string)=>void,busy:boolean,onRefresh:()=>void,onLogout:()=>void,children:React.ReactNode,badges?:Record<string,number>}){
  const kind=roleKind(profile),menu=menuFor(kind,specialty),current=menu.find(item=>item.id===view)||inicio
- const [help,setHelp]=React.useState(false)
- React.useEffect(()=>{setHelp(false)},[current.id])
- return <div className="role-home mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-[230px_minmax(0,1fr)]" data-role={kind}>
-  <aside className="min-w-0 md:sticky md:top-4 md:self-start rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-3">
-   <img src="/assets/brand/logo-primary.png" alt="369 WELLNESS" className="mx-2 mb-3 hidden h-12 w-auto md:block"/>
+ const [help,setHelp]=React.useState(false),[drawer,setDrawer]=React.useState(false)
+ React.useEffect(()=>{setHelp(false);setDrawer(false)},[current.id])
+ const bottom=bottomIds[kind].map(([id,short])=>({item:menu.find(m=>m.id===id),short})).filter((b):b is {item:RoleView,short:string}=>!!b.item)
+ const restCount=menu.filter(m=>!bottom.some(b=>b.item.id===m.id)).reduce((t,m)=>t+(badges[m.id]||0),0)
+ const go=(id:string)=>{setDrawer(false);onView(id)}
+ const list=<nav aria-label="Menu do perfil" className="flex flex-col gap-1">
+  {menu.map(item=>{const Icon=item.icon,active=item.id===current.id
+   return <button key={item.id} type="button" aria-current={active?'page':undefined} onClick={()=>go(item.id)}
+    className={'flex min-h-11 shrink-0 items-center gap-3 rounded-[10px_22px_10px_22px] px-3 py-2 text-left text-sm font-semibold '+(active?'bg-[#a5ce41] text-[#33325a]':'text-[#626274] hover:bg-[#eeedf4]')}>
+    <Icon aria-hidden="true" className="h-4 w-4 shrink-0"/>{item.label}<Count n={badges[item.id]||0} label={item.id==='mensagens'?'não lidas':'novidades'}/></button>})}
+ </nav>
+ const account=<div className="mt-3 flex flex-col gap-2 border-t border-[#dddee4] pt-3">
+  <button type="button" disabled={busy} onClick={onRefresh} className="flex min-h-11 items-center gap-3 px-3 text-sm text-[#626274]"><RefreshCw aria-hidden="true" className="h-4 w-4"/>Atualizar conta</button>
+  <button type="button" disabled={busy} onClick={onLogout} className="flex min-h-11 items-center gap-3 px-3 text-sm text-[#626274]"><LogOut aria-hidden="true" className="h-4 w-4"/>Sair deste dispositivo</button>
+ </div>
+ return <div className="role-home mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 pb-24 md:grid-cols-[230px_minmax(0,1fr)] md:pb-0" data-role={kind}>
+  <aside className="hidden min-w-0 rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-3 md:sticky md:top-4 md:block md:self-start">
+   <img src="/assets/brand/logo-primary.png" alt="369 WELLNESS" className="mx-2 mb-3 h-12 w-auto"/>
    <p className="mx-2 mb-2 text-xs font-bold uppercase tracking-wider text-[#626274]">Seu espaço</p>
-   <nav aria-label="Menu do perfil" className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
-    {menu.map(item=>{const Icon=item.icon,active=item.id===current.id
-     return <button key={item.id} type="button" aria-current={active?'page':undefined} onClick={()=>onView(item.id)}
-      className={'flex min-h-11 shrink-0 items-center gap-3 rounded-[10px_22px_10px_22px] px-3 py-2 text-left text-sm font-semibold '+(active?'bg-[#a5ce41] text-[#33325a]':'text-[#626274] hover:bg-[#eeedf4]')}>
-      <Icon aria-hidden="true" className="h-4 w-4 shrink-0"/>{item.label}{(badges[item.id]||0)>0&&<span className="ml-auto rounded-full bg-[#33325a] px-2 text-xs font-bold text-[#f7f6f2]" aria-label={badges[item.id]+' não lidas'}>{badges[item.id]}</span>}</button>})}
-   </nav>
+   {list}
    <div className="mt-3"><InstallApp compact/></div>
-   <div className="mt-3 hidden flex-col gap-2 border-t border-[#dddee4] pt-3 md:flex">
-    <button type="button" disabled={busy} onClick={onRefresh} className="flex min-h-11 items-center gap-3 px-3 text-sm text-[#626274]"><RefreshCw aria-hidden="true" className="h-4 w-4"/>Atualizar conta</button>
-    <button type="button" disabled={busy} onClick={onLogout} className="flex min-h-11 items-center gap-3 px-3 text-sm text-[#626274]"><LogOut aria-hidden="true" className="h-4 w-4"/>Sair deste dispositivo</button>
-   </div>
+   {account}
   </aside>
   <div className="min-w-0 space-y-5">
    <header className="flex flex-wrap items-center justify-between gap-3 rounded-[12px_30px_12px_30px] bg-[#a5ce41] px-5 py-4 text-[#33325a]">
@@ -184,11 +198,23 @@ export function RoleShell({profile,view,onView,busy,onRefresh,onLogout,children,
    </header>
    {help&&viewHelp(kind,current.id)&&<p role="note" className="rounded-[12px_30px_12px_30px] border border-[#a5ce41] bg-[#f3f9e6] p-4">{viewHelp(kind,current.id)}</p>}
    {children}
-   <div className="flex flex-wrap gap-3 md:hidden">
-    <button type="button" disabled={busy} onClick={onRefresh} className="min-h-11 rounded-[10px_22px_10px_22px] border bg-white px-4 text-sm">Atualizar conta</button>
-    <button type="button" disabled={busy} onClick={onLogout} className="min-h-11 rounded-[10px_22px_10px_22px] border bg-white px-4 text-sm">Sair deste dispositivo</button>
-   </div>
   </div>
+  {drawer&&<div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+   <button type="button" aria-label="Fechar menu" className="absolute inset-0 bg-[#33325a]/40" onClick={()=>setDrawer(false)}/>
+   <div className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-[24px] bg-white p-4 pb-24 shadow-xl">
+    <div className="mb-2 flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-[#626274]">Seu espaço</p><button type="button" onClick={()=>setDrawer(false)} className="min-h-11 px-3 text-sm font-semibold text-[#626274]">Fechar</button></div>
+    {list}<div className="mt-3"><InstallApp compact/></div>{account}
+   </div>
+  </div>}
+  <nav aria-label="Atalhos" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-[#dddee4] bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+   {bottom.map(({item,short})=>{const Icon=item.icon,active=!drawer&&item.id===current.id,n=badges[item.id]||0
+    return <button key={item.id} type="button" aria-current={active?'page':undefined} onClick={()=>go(item.id)} className={'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold '+(active?'text-[#33325a]':'text-[#8a8a99]')}>
+     <span className={'flex h-7 w-12 items-center justify-center rounded-full '+(active?'bg-[#a5ce41]':'')}><Icon aria-hidden="true" className="h-5 w-5"/></span>{short}
+     {n>0&&<span className="absolute right-[18%] top-1 min-w-5 rounded-full bg-[#b42318] px-1 text-center text-[10px] font-bold text-white" aria-label={n+' novidades'}>{n>99?'99+':n}</span>}</button>})}
+   <button type="button" aria-expanded={drawer} onClick={()=>setDrawer(v=>!v)} className={'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold '+(drawer?'text-[#33325a]':'text-[#8a8a99]')}>
+    <span className={'flex h-7 w-12 items-center justify-center rounded-full '+(drawer?'bg-[#a5ce41]':'')}><Menu aria-hidden="true" className="h-5 w-5"/></span>Menu
+    {restCount>0&&<span className="absolute right-[18%] top-1 min-w-5 rounded-full bg-[#b42318] px-1 text-center text-[10px] font-bold text-white" aria-label={restCount+' novidades'}>{restCount>99?'99+':restCount}</span>}</button>
+  </nav>
  </div>
 }
 

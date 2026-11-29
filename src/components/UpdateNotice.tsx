@@ -17,7 +17,7 @@ export default function UpdateNotice(){
   return()=>{alive=false;clearInterval(id);document.removeEventListener('visibilitychange',onVisible)}},[])
  if(!available)return null
  async function update(){try{const reg=await navigator.serviceWorker?.getRegistration();await reg?.update()}catch{/* sem service worker */}location.reload()}
- return <div role="status" className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-lg flex-wrap items-center justify-between gap-3 rounded-[12px_30px_12px_30px] border border-[#a5ce41] bg-[#33325a] p-4 text-[#f7f6f2] shadow-lg">
+ return <div role="status" className="fixed inset-x-3 bottom-20 z-[60] mx-auto flex max-w-lg md:bottom-3 flex-wrap items-center justify-between gap-3 rounded-[12px_30px_12px_30px] border border-[#a5ce41] bg-[#33325a] p-4 text-[#f7f6f2] shadow-lg">
   <span className="font-semibold">Há uma versão nova do 369 WELLNESS.</span>
   <span className="flex gap-2"><button type="button" onClick={()=>void update()} className="min-h-11 rounded-[10px_22px_10px_22px] bg-[#a5ce41] px-4 font-extrabold text-[#33325a]">Atualizar agora</button>
    <button type="button" onClick={()=>setAvailable(false)} className="min-h-11 rounded-[10px_22px_10px_22px] px-3 !text-[#f7f6f2] underline">Depois</button></span>

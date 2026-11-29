@@ -80,7 +80,7 @@ export function HydrationReminder(){
    void refresh()},60000)
   return()=>{live=false;clearInterval(tick)}},[])
  if(!msg)return null
- return <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-[12px_30px_12px_30px] bg-[#33325a] p-4 text-[#f7f6f2] shadow-lg">
+ return <div role="status" className="fixed inset-x-4 bottom-20 z-50 mx-auto flex max-w-md md:bottom-4 items-center justify-between gap-3 rounded-[12px_30px_12px_30px] bg-[#33325a] p-4 text-[#f7f6f2] shadow-lg">
   <span>{msg}</span><div className="flex gap-2"><Button type="button" className="!bg-[#a5ce41] !text-[#33325a]" onClick={()=>{void addWater(250).catch(()=>{});setMsg('')}}>+250 ml</Button><Button type="button" variant="outline" className="!bg-white !text-[#33325a]" onClick={()=>setMsg('')}>Fechar</Button></div></div>
 }
 

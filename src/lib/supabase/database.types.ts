@@ -834,6 +834,8 @@ export type Database = {
       book_appointment: { Args: { p_pro: string; p_service: string; p_day: string; p_hour: number; p_note: string | null }; Returns: { appointment_id: string; status: 'aguardando_sinal' | 'confirmado' | 'cancelado' | 'concluido' | 'faltou'; deposit_cents: number }[] }
       my_appointments: { Args: Record<string, never>; Returns: { appointment_id: string; professional_id: string; professional_name: string; service_name: string; mode: 'presencial' | 'online' | 'ambos'; starts_at: string; ends_at: string; price_cents: number; deposit_cents: number; status: 'aguardando_sinal' | 'confirmado' | 'cancelado' | 'concluido' | 'faltou'; note: string | null; cancel_reason: string | null; cancel_hours: number; payment_info: string | null }[] }
       cancel_my_appointment: { Args: { p_id: string; p_reason: string | null }; Returns: undefined }
+      menu_badges: { Args: Record<string, never>; Returns: unknown }
+      mark_menu_seen: { Args: { p_area: string }; Returns: undefined }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }
