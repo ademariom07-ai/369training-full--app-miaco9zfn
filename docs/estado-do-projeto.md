@@ -22,6 +22,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
   `ASSISTANT_NAME` (src/lib/supabase/isis.ts) e `NAME` (função).
 
 ## Pendências do proprietário
+- Vídeo da Ísis (apresentação 369): gerar fora do app e enviar o .mp4 (e uma capa .jpg) para virar site/assets/brand/isis-369.mp4 / isis-369.jpg; confirmar direito de uso da imagem da modelo da apresentação GRAZ.
 - Pagamentos: rodar SQL 50, criar a aplicação no Mercado Pago Developers, secrets MP_CLIENT_ID/MP_CLIENT_SECRET, publicar a função "pagamentos" (Verify JWT desligado) e testar com valor baixo. Estorno ainda manual pelo painel do Mercado Pago.
 - Supabase: 20 aplicado; 21 (teste da Ísis) opcional.
 - Supabase: colar 13/14 (Fase 3) se ainda não colou; publicar a função `routine-ai` e o segredo `ANTHROPIC_API_KEY`
@@ -71,6 +72,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
 - Radar 369 (parceiro e admin): estudos reais do PubMed (metanálises, revisões, ensaios; artes marciais aceita outros tipos),
   resumidos por IA (resumo, na prática, ideia de conteúdo), nível de evidência pelo tipo de publicação, link do original.
   Semanal (segunda 02:00 UTC) ou "Atualizar agora" no admin; admin oculta itens e publica notas de conselho.
+- Marca 369 (3 ar, água e alimento · 6 dias de cuidado · 9 meses; Tesla; "Respire. Repita. Renasça.") na página inicial do site (Por que 369?) e em "Como funciona" no app. Visão geral do aluno e do parceiro: espaço do vídeo da Ísis em primeiro e, logo abaixo, o feed de vídeos dos profissionais.
 - Menu: no celular, rodapé com 4 atalhos por perfil + "Menu" (lista vertical); no computador, menu vertical. Números de novidades em cada item.
 - Agenda (publicada e testada): parceiro cadastra serviços (duração, valor, sinal %), regras (quem agenda, antecedência,
   cancelamento, como pagar o sinal); "Liberar dia" abre 00h–23h e ele bloqueia o que não quer; aluno agenda pela vitrine

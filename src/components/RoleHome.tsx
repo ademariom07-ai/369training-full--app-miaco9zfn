@@ -2,6 +2,7 @@ import React from 'react'
 import {BookOpen,Bot,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
+import {IsisIntro} from '@/components/Brand369'
 
 // Menus por perfil verificado. Só organiza a tela: a autorização continua no servidor.
 export type RoleKind='aluno'|'parceiro'|'parceiro_pendente'|'admin'
@@ -226,9 +227,10 @@ export function RoleOverview({profile,onView,highlights,feed,journey,specialty}:
    <h2 className="mt-2 text-2xl font-extrabold text-[#f7f6f2]">{info.title}</h2>
    <p className="mt-2 max-w-xl text-[#d5d4e1]">{info.text}</p>
   </section>
+  {(kind==='aluno'||kind==='parceiro')&&<IsisIntro/>}
+  {feed}
   {journey}
   {highlights}
-  {feed}
   {(()=>{const cards=<div className="grid gap-3 sm:grid-cols-2">
    {menuFor(kind,specialty).filter(item=>item.id!=='inicio').map(item=>{const Icon=item.icon
     return <button key={item.id} type="button" onClick={()=>onView(item.id)} className="flex min-h-11 items-start gap-3 rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4 text-left hover:border-[#a5ce41]">

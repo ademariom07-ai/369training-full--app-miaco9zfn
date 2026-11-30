@@ -1,3 +1,4 @@
+import {Manifesto} from '@/components/Brand369'
 import React,{useEffect,useState} from 'react'
 import {Check,Compass,Crosshair,Repeat,Route} from 'lucide-react'
 import {Button} from '@/components/ui/button'
@@ -98,6 +99,7 @@ export function HowItWorks({owner,kind,onView}:{owner:string,kind:'aluno'|'parce
    <h2 className="mt-2 text-2xl font-extrabold text-[#f7f6f2]">A 369 WELLNESS une você aos profissionais certos para cuidar do corpo e da mente.</h2>
    <p className="mt-2 text-[#d5d4e1]">Treino, nutrição, fisioterapia, psicologia e outras áreas, perto de você ou online, com tudo organizado em um só lugar.</p>
   </section>
+  <Manifesto/>
   <section aria-label="Os 3 pilares" className="grid gap-3 md:grid-cols-3">{pillars.map(pillar=>{const Icon=pillar.icon
    return <article key={pillar.name} className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-5"><Icon aria-hidden="true" className="h-7 w-7 text-[#6a8a27]"/><h3 className="mt-2 text-xl font-extrabold">{pillar.name}</h3><p className="mt-1">{pillar.text}</p></article>})}</section>
   <section className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-5">
