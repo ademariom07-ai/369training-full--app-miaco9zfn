@@ -148,6 +148,25 @@ const helps:Record<string,string>={
 }
 export function viewHelp(kind:RoleKind,view:string){return helps[kind+':'+view]||helps[view]||''}
 
+// Benefícios da plataforma mostrados na Visão geral de cada perfil.
+const benefits:Partial<Record<RoleKind,{icon:LucideIcon,title:string,text:string}[]>>={
+ aluno:[
+  {icon:Users,title:'Profissionais de verdade',text:'Personal, nutricionista, fisioterapeuta, psicólogo ou professor de luta, perto de você ou online.'},
+  {icon:Dumbbell,title:'Treino e dieta no celular',text:'Seu plano da semana com os exercícios animados e as refeições do dia.'},
+  {icon:Ruler,title:'Sua evolução à vista',text:'Registre o que fez, suas medidas e fotos, e acompanhe tudo em gráficos.'},
+  {icon:CalendarDays,title:'Agenda fácil',text:'Marque horários com seu profissional e pague o sinal pelo app.'},
+  {icon:Trophy,title:'Constância todo dia',text:'Desafios, lembretes de água e de treino para você não parar.'},
+  {icon:BookOpen,title:'Conteúdos e e-books',text:'Aulas, dicas e materiais dos profissionais, grátis ou pagos.'},
+ ],
+ parceiro:[
+  {icon:Store,title:'Vitrine para novos alunos',text:'Apareça para quem está perto de você ou busca atendimento online.'},
+  {icon:CalendarDays,title:'Agenda com sinal',text:'Seus serviços e valores, horários livres e sinal pago pelo app.'},
+  {icon:Users,title:'Ficha completa do aluno',text:'Treinos, o que ele fez, dor relatada, medidas, fotos e mensagens em um só lugar.'},
+  {icon:Bot,title:'Ísis, sua assistente',text:'Monta e ajusta treinos e dietas com base nos registros, e agenda por você.'},
+  {icon:FlaskConical,title:'Radar 369',text:'Estudos científicos da sua área toda semana, resumidos em português.'},
+  {icon:Clapperboard,title:'Conteúdo e alcance',text:'Vídeos no feed da sua região, e-books e desafios para seus alunos.'},
+ ],
+}
 const titles:Record<RoleKind,{badge:string,title:string,text:string}>={
  aluno:{badge:'Aluno',title:'Foco, disciplina e estratégia para a sua evolução',text:'Defina seu objetivo, encontre profissionais perto de você ou online e acompanhe sua rotina em um só lugar.'},
  parceiro:{badge:'Parceiro',title:'Sua vitrine e seu consultório digital',text:'Apareça para alunos da sua região, organize sua agenda e acompanhe seus alunos em um só lugar.'},
@@ -224,8 +243,13 @@ export function RoleOverview({profile,onView,highlights,feed,journey,specialty}:
  return <div className="space-y-5">
   <section className="rounded-[12px_30px_12px_30px] bg-[#33325a] p-6 text-[#f7f6f2]">
    <p className="text-sm font-bold uppercase tracking-wider text-[#a5ce41]">{info.badge}</p>
-   <h2 className="mt-2 text-2xl font-extrabold text-[#f7f6f2]">{info.title}</h2>
-   <p className="mt-2 max-w-xl text-[#d5d4e1]">{info.text}</p>
+   {benefits[kind]?<><h2 className="mt-2 text-2xl font-extrabold text-[#f7f6f2]">{kind==='parceiro'?'O que a 369 faz por você, profissional':'O que a 369 faz por você'}</h2>
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2">{benefits[kind]!.map(b=>{const Icon=b.icon
+     return <li key={b.title} className="flex items-start gap-3 rounded-[10px_22px_10px_22px] bg-white/10 p-3">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#a5ce41] text-[#33325a]"><Icon aria-hidden="true" className="h-5 w-5"/></span>
+      <span><span className="block font-bold text-[#f7f6f2]">{b.title}</span><span className="block text-sm text-[#d5d4e1]">{b.text}</span></span></li>})}</ul></>
+   :<><h2 className="mt-2 text-2xl font-extrabold text-[#f7f6f2]">{info.title}</h2>
+    <p className="mt-2 max-w-xl text-[#d5d4e1]">{info.text}</p></>}
   </section>
   {(kind==='aluno'||kind==='parceiro')&&<IsisIntro/>}
   {feed}
