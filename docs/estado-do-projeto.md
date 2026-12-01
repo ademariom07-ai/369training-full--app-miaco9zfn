@@ -72,6 +72,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
 - Radar 369 (parceiro e admin): estudos reais do PubMed (metanálises, revisões, ensaios; artes marciais aceita outros tipos),
   resumidos por IA (resumo, na prática, ideia de conteúdo), nível de evidência pelo tipo de publicação, link do original.
   Semanal (segunda 02:00 UTC) ou "Atualizar agora" no admin; admin oculta itens e publica notas de conselho.
+- Home do site refeita (feedback do parceiro + identidade GRAZ): banner com foto e pedaços do ícone 369 em vetor, botões "Para alunos | Quero começar" e "Para profissionais | Quero ser parceiro", Por que 369, benefícios por público (6+6, com fotos), Como começar em 2 trilhas com ícones, "Quer conhecer antes?" com telas reais do app (aluno no celular, parceiro no computador; nomes de exemplo), FAQ e fecho. Fotos tiradas do PDF da GRAZ (site/assets/brand/home-*.jpg); confirmar licença de uso web. Pendente: treino por IA que o parceiro não conseguiu usar (pedir print).
 - Marca 369 (3 ar, água e alimento · 6 dias de cuidado · 9 meses; Tesla; "Respire. Repita. Renasça.") na página inicial do site (Por que 369?) e em "Como funciona" no app. Visão geral do aluno e do parceiro: espaço do vídeo da Ísis em primeiro e, logo abaixo, o feed de vídeos dos profissionais.
 - Menu: no celular, rodapé com 4 atalhos por perfil + "Menu" (lista vertical); no computador, menu vertical. Números de novidades em cada item.
 - Agenda (publicada e testada): parceiro cadastra serviços (duração, valor, sinal %), regras (quem agenda, antecedência,
