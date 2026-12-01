@@ -23,3 +23,11 @@ describe('agenda',()=>{
   expect(r.results.map(x=>x.type)).toEqual(['liberar_dia','agendar']);expect(r.results[0].student_id).toBeNull()
  })
 })
+import {playlistUrl} from './Brand369'
+describe('vídeos em sequência',()=>{
+ it('monta a playlist do YouTube',()=>{
+  expect(playlistUrl(['aaaaaaaaaaa'])).toBe('https://www.youtube-nocookie.com/embed/aaaaaaaaaaa?autoplay=1&rel=0&playsinline=1')
+  expect(playlistUrl(['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc'])).toContain('/embed/aaaaaaaaaaa?')
+  expect(playlistUrl(['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc'])).toContain('&playlist=bbbbbbbbbbb,ccccccccccc')
+ })
+})

@@ -1,5 +1,6 @@
-import React,{useState} from 'react'
-import {Play} from 'lucide-react'
+import React,{useEffect,useState} from 'react'
+import {Play,RotateCcw} from 'lucide-react'
+import {readVideoFeed} from '@/lib/supabase/videoFeed'
 
 // Conceito da marca 369 WELLNESS (sem a história pessoal do fundador).
 export const BRAND_NUMBERS=[
@@ -21,19 +22,31 @@ export function Manifesto({compact=false}:{compact?:boolean}){
  </section>
 }
 
-// Vídeo da Ísis apresentando a 369 (primeiro item do feed na Visão geral).
+// Vídeo da Ísis apresentando a 369 (primeiro item do feed na Visão geral). Ao terminar, tocam em sequência
+// os vídeos aprovados dos profissionais (playlist do YouTube no mesmo espaço).
 // Arquivo: site/assets/brand/isis-369.mp4 (+ capa isis-369.jpg). Enquanto não existir, mostra o cartão com o texto.
 const VIDEO='/assets/brand/isis-369.mp4',POSTER='/assets/brand/isis-369.jpg'
+export function playlistUrl(ids:string[]){
+ const [first,...rest]=ids
+ return `https://www.youtube-nocookie.com/embed/${first}?autoplay=1&rel=0&playsinline=1${rest.length?'&playlist='+rest.join(','):''}`
+}
 export function IsisIntro(){
- const [ok,setOk]=useState(true),[poster,setPoster]=useState(true)
+ const [ok,setOk]=useState(true),[poster,setPoster]=useState(true),[ids,setIds]=useState<string[]>([]),[phase,setPhase]=useState<'isis'|'feed'>('isis')
+ useEffect(()=>{let live=true;readVideoFeed(null,1).then(rows=>{if(live)setIds(rows.map(r=>r.youtube_id).slice(0,12))}).catch(()=>{});return()=>{live=false}},[])
+ if(phase==='feed'&&ids.length)return <section aria-label="Vídeos dos profissionais" className="overflow-hidden rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white">
+  <div className="relative w-full bg-black" style={{aspectRatio:'16/9'}}><iframe className="absolute inset-0 h-full w-full" src={playlistUrl(ids)} title="Vídeos dos profissionais da 369" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"/></div>
+  <div className="flex flex-wrap items-center justify-between gap-2 p-4"><p className="font-semibold">Vídeos dos profissionais da 369 · tocando em sequência ({ids.length})</p>
+   <button type="button" onClick={()=>setPhase('isis')} className="inline-flex min-h-11 items-center gap-2 rounded-[10px_22px_10px_22px] border border-[#dddee4] px-3 text-sm font-semibold"><RotateCcw aria-hidden="true" className="h-4 w-4"/>Ver a Ísis de novo</button></div>
+ </section>
  return <section aria-label="Ísis apresenta a 369" className="overflow-hidden rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white">
   {ok?<video className="block aspect-video w-full bg-[#33325a] object-cover" src={VIDEO} poster={poster?POSTER:undefined} controls playsInline preload="metadata"
-   onError={()=>setOk(false)}>Seu navegador não reproduz este vídeo.</video>
+   onError={()=>setOk(false)} onEnded={()=>{if(ids.length)setPhase('feed')}}>Seu navegador não reproduz este vídeo.</video>
    :<div className="flex aspect-[21/9] w-full items-center justify-center bg-[#33325a] p-6 text-center text-[#f7f6f2]"><div className="space-y-2">
     <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#a5ce41] text-[#33325a]"><Play aria-hidden="true" className="h-7 w-7"/></span>
     <p className="text-2xl font-extrabold text-[#f7f6f2]">3 · 6 · 9</p><p className="text-[#d5d4e1]">{BRAND_SIGN}</p></div></div>}
   <img src={POSTER} alt="" hidden onError={()=>setPoster(false)}/>
   <div className="space-y-1 p-4"><p className="text-sm font-bold uppercase tracking-wider text-[#6a8a27]">Ísis · 369 WELLNESS</p>
-   <p className="font-semibold">Ar, água e alimento. Seis dias de cuidado e um de descanso. Nove meses para algo novo nascer. {BRAND_SIGN}</p></div>
+   <p className="font-semibold">Ar, água e alimento. Seis dias de cuidado e um de descanso. Nove meses para algo novo nascer. {BRAND_SIGN}</p>
+   {ids.length>0&&<p className="text-sm text-[#626274]">Ao terminar, começam os vídeos dos profissionais. <button type="button" className="font-semibold underline" onClick={()=>setPhase('feed')}>Ir direto para eles</button></p>}</div>
  </section>
 }
