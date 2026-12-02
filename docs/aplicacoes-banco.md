@@ -35,8 +35,8 @@ Antes de gerar o arquivo para colar, rodar `scripts/qa/run-sql-tests.sh` (Postgr
 | 10/12/2026 | 20261210120000_menu_badges.sql | menu_badges.sql: 6 verificações OK (aplicada pelo proprietário) | Números no menu: aluno (agenda, treino/dieta, conteúdos), parceiro (pedidos de alunos, agenda, treinos registrados, meus conteúdos, Radar), admin (aprovações, verificações, conteúdos); zera ao abrir (menu_seen). Push quando chegam estudos do Radar da área. |
 | 11/12/2026 | 20261211120000_payments.sql | payments.sql: 15 verificações OK (aplicada pelo proprietário) | Sinal pago online direto na conta do parceiro (opção B): conta conectada por autorização (código de uso único), chaves em área privada, cobranças e resultado conferido no provedor confirmam o agendamento; comissão da 369 no admin (0–30%, padrão 0). Independente do provedor (Mercado Pago agora, Asaas depois). |
 | 12/12/2026 | 20261212120000_plans_quotas.sql | plans_quotas.sql: 24 verificações OK; payments.sql ajustado (aguardando aplicação) | SQL 51. Planos e cotas: catálogo editável no admin (alunos: grátis, básico, pro, premium; parceiros: grátis, básico, pro, premium por serviço e Pro Parceiro fixo), plano em vigor (teste de 30 dias, assinatura, plano do profissional para aluno vinculado, escolha do parceiro), cota mensal de IA somando treino/dieta/Ísis com usos extras pagos, pedidos pagos à 369 conferidos no Mercado Pago, cortesias do admin e taxa por serviço do plano no split do sinal. |
-
 | 12/12/2026 | 20261212130000_partner_basic_agenda.sql | plans_quotas.sql (verificação extra) OK (aguardando aplicação) | SQL 52. Agenda em todos os planos dos parceiros (Básico incluído). Rodar depois do 51. Decisão: cada mensagem com custo de IA conta 1 uso; bônus por engajamento virá depois (por ora, cortesia manual no admin). |
+
 ## Edge Functions
 
 | Data | Função | Segredos | Observação |
