@@ -269,6 +269,15 @@ Deno.serve(async (req) => {
   const since = new Date(Date.now() - 86400000).toISOString()
   const { count } = await service.from('assistant_calls').select('id', { count: 'exact', head: true }).eq('user_id', me).gte('created_at', since)
   if ((count ?? 0) >= LIMIT) return reply(429, { message: `Limite de ${LIMIT} mensagens por dia com a ${NAME} atingido. Tente amanhã.` })
+  // Cota mensal do plano (somada com treinos e dietas por IA). Se a IA falhar, o uso volta como crédito.
+  const { data: take } = await service.rpc('ai_worker_take', { p_user: me })
+  const quota = Array.isArray(take) ? take[0] : null
+  if (!quota?.ok) {
+    return reply(402, { code: 'COTA', message: quota && quota.quota > 0
+      ? `Você usou os ${quota.quota} usos de IA do seu plano neste mês. Compre usos extras ou mude de plano em "Meu plano".`
+      : `A ${NAME} faz parte dos planos. Escolha o seu em "Meu plano".` })
+  }
+  const refund = () => service.rpc('ai_worker_refund', { p_user: me })
   await service.from('assistant_calls').insert({ user_id: me })
 
   // Alunos ativos e seus relatórios (lidos com o login do profissional, então valem as mesmas permissões do app).
@@ -320,9 +329,10 @@ Deno.serve(async (req) => {
       messages: convo,
     })
     if (message.stop_reason === 'refusal') return reply(200, { reply: 'Não consigo ajudar com isso. Posso montar ou ajustar o treino de algum aluno?', results: [] })
-    if (message.stop_reason === 'max_tokens') return reply(502, { message: 'Ficou grande demais. Peça um aluno por vez.' })
+    if (message.stop_reason === 'max_tokens') { await refund(); return reply(502, { message: 'Ficou grande demais. Peça um aluno por vez.' }) }
     out = JSON.parse(message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''))
   } catch (err) {
+    await refund()
     const code = err instanceof Anthropic.APIError ? String(err.status ?? 'API') : err instanceof SyntaxError ? 'PARSE' : 'REDE'
     console.error('isis', MODEL, code, err instanceof Error ? err.message : String(err))
     return reply(502, { message: `A ${NAME} está indisponível agora (código ${code}). Tente de novo em alguns minutos.` })

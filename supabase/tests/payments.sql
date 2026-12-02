@@ -38,7 +38,8 @@ begin
     begin perform public.pay_worker_secret(pro); raise exception 'secret exposed';
     exception when insufficient_privilege then checks := checks + 1; end;
     reset role;
-    -- Checkout: só o próprio aluno; comissão calculada.
+    -- Checkout: só o próprio aluno; comissão calculada (parceiro sem taxa por serviço no plano: vale o %).
+    update wellness_private.app_settings set value = 'gratis' where key = 'teste_plano_parceiro';
     if exists (select 1 from public.pay_worker_checkout_info(ap, a2)) then raise exception 'other student'; end if; checks := checks + 1;
     select * into r from public.pay_worker_checkout_info(ap, a1);
     if r.deposit_cents <> 7500 or r.fee_cents <> 750 or r.provider <> 'mercadopago' or r.student_email <> 'ana@x.com' then raise exception 'info %', r; end if; checks := checks + 1;

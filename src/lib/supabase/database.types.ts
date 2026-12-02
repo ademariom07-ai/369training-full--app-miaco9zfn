@@ -841,6 +841,15 @@ export type Database = {
       my_payment_options: { Args: Record<string, never>; Returns: { appointment_id: string; can_pay_online: boolean; paid: boolean; pending_url: string | null }[] }
       admin_payment_settings: { Args: Record<string, never>; Returns: { fee_percent: number; connected_partners: number; paid_last_30d: number }[] }
       admin_set_payment_fee: { Args: { p_percent: number }; Returns: undefined }
+      my_plan: { Args: Record<string, never>; Returns: { audience: string; tier: string; name: string; source: string; valid_until: string | null; trial_ends_at: string | null; coefficient: number; ai_quota: number | null; ai_used: number; ai_credits: number; features: string[]; fee_per_service_cents: number; chosen_tier: string | null; can_change: boolean; credit_cents: number }[] }
+      list_plans: { Args: Record<string, never>; Returns: { audience: string; tier: string; name: string; description: string; coefficient: number; price_month_cents: number; price_year_cents: number; fee_per_service_cents: number; fixed_services: number | null; ai_quota: number; features: string[]; active: boolean; sort: number }[] }
+      choose_partner_plan: { Args: { p_tier: string }; Returns: undefined }
+      my_orders: { Args: Record<string, never>; Returns: { id: string; kind: string; tier: string | null; period: string | null; credits: number | null; amount_cents: number; status: string; created_at: string; starts_at: string | null; ends_at: string | null }[] }
+      admin_save_plan: { Args: { p_audience: string; p_tier: string; p_name: string; p_description: string; p_coefficient: number; p_price_month_cents: number; p_price_year_cents: number; p_fee_per_service_cents: number; p_fixed_services: number | null; p_ai_quota: number; p_features: string[]; p_active: boolean }; Returns: undefined }
+      admin_plan_settings: { Args: Record<string, never>; Returns: { trial_days: number; trial_tier_aluno: string; trial_tier_parceiro: string; credit_cents: number; subscribers: number; revenue_30d_cents: number; partners_chosen: number }[] }
+      admin_set_plan_settings: { Args: { p_trial_days: number; p_trial_tier_aluno: string; p_trial_tier_parceiro: string; p_credit_cents: number }; Returns: undefined }
+      admin_grant: { Args: { p_email: string; p_tier: string | null; p_days: number | null; p_credits: number | null }; Returns: string }
+      admin_list_orders: { Args: Record<string, never>; Returns: { id: string; user_name: string; kind: string; tier: string | null; period: string | null; credits: number | null; amount_cents: number; provider: string; status: string; created_at: string; ends_at: string | null }[] }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }

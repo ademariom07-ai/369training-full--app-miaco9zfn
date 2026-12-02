@@ -43,6 +43,6 @@ export async function adminPaymentSettings(client:Client=getSupabaseClient()){
 }
 export async function adminSetPaymentFee(percent:number,client:Client=getSupabaseClient()){await call(client,()=>client.rpc('admin_set_payment_fee',{p_percent:percent}),'Não foi possível salvar.',true)}
 // Lê e limpa o aviso de volta do provedor (?mp=ok, ?pagamento=ok) do endereço.
-export function takeReturnFlag(name:'mp'|'pagamento'){
+export function takeReturnFlag(name:'mp'|'pagamento'|'plano'){
  try{const u=new URL(window.location.href),v=u.searchParams.get(name);if(!v)return null;u.searchParams.delete(name);window.history.replaceState(null,'',u.pathname+u.search+u.hash);return v}catch{return null}
 }

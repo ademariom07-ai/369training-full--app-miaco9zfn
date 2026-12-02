@@ -44,6 +44,9 @@ const PushSettings=lazy(()=>import('@/components/PushSettings'))
 const DeleteMyAccount=lazy(()=>import('@/components/DeleteMyAccount'))
 const Radar=lazy(()=>import('@/components/Radar'))
 const ProAgenda=lazy(()=>import('@/components/Agenda'))
+const MyPlanView=lazy(()=>import('@/components/Plans'))
+const AdminPlans=lazy(()=>import('@/components/Plans').then(m=>({default:m.AdminPlans})))
+const PlanGate=lazy(()=>import('@/components/Plans').then(m=>({default:m.PlanGate})))
 const AdminPayments=lazy(()=>import('@/components/Agenda').then(m=>({default:m.AdminPayments})))
 const MyAppointments=lazy(()=>import('@/components/Agenda').then(m=>({default:m.MyAppointments})))
 const AdminLegal=lazy(()=>import('@/components/Legal'))
@@ -151,7 +154,9 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    inicio:()=><RoleOverview profile={profile} specialty={specialty} onView={openView} highlights={highlights} journey={kind==='aluno'?<StudentJourney key={'j'+profile.id} owner={profile.id} links={links} onView={openView}/>:kind==='parceiro'?<PartnerJourney key={'j'+profile.id} owner={profile.id} links={links} onView={openView}/>:undefined} feed={kind==='aluno'||kind==='parceiro'?<StudentVideoFeed key={'feed'+profile.id} owner={profile.id} disabled={busy}/>:undefined}/>,
    perfil:()=>panel(<><h2 className="text-xl font-bold">Meu perfil</h2><p>Perfil: {profile.role==='aluno'?'Aluno':profile.role==='profissional'?'Profissional':'Administrador'}</p>{kind==='parceiro_pendente'&&<p>Aprovação profissional pendente.</p>}<form className="space-y-3" onSubmit={e=>{e.preventDefault();void act(()=>controller.current!.renameProfile(name))}}><label className="block">Nome<Input required maxLength={160} value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label><Button type="submit" disabled={busy}>Salvar nome</Button></form><form className="space-y-3 border-t pt-4" onSubmit={e=>{e.preventDefault();setPhoneNote('');void act(async()=>{const saved=await saveMyPhone(phoneDraft);setMyPhone(saved);setPhoneDraft(formatBrazilPhone(saved));setPhoneNote('Celular salvo.')})}}><label className="block">Celular (WhatsApp)<Input type="tel" inputMode="tel" autoComplete="tel" placeholder="(11) 98765-4321" required maxLength={40} value={phoneDraft} onChange={e=>setPhoneDraft(e.target.value)} disabled={busy}/></label>{!myPhone&&<p className="text-sm">Informe seu celular para os profissionais conseguirem falar com você.</p>}{phoneNote&&<p role="status">{phoneNote}</p>}<Button type="submit" disabled={busy}>{myPhone?'Corrigir celular':'Salvar celular'}</Button></form>{profile.role!=='admin'&&<CpfSection key={'cpf'+profile.id} owner={profile.id}/>}<PushSettings key={'push'+profile.id} role={profile.role==='admin'?'admin':profile.role==='profissional'?'profissional':'aluno'}/><LegalProfileCard key={'lg'+profile.id} owner={profile.id}/><DeleteMyAccount key={'del'+profile.id} role={profile.role==='admin'?'admin':profile.role==='profissional'?'profissional':'aluno'}/></>),
    esg:()=>panel(<EsgProjects key={'esg'+profile.id} account={profile} disabled={busy} onSubmit={input=>controller.current!.submitEsg(input)} onReview={(row,decision,reason)=>controller.current!.reviewEsg(row,decision,reason)}/>),
-   carteira:()=>panel(wallet),
+   carteira:()=>kind==='aluno'||kind==='parceiro'?panel(<PlanGate key={'pgc'+profile.id} feature="carteira" onUpgrade={()=>openView('plano')}>{wallet}</PlanGate>):panel(wallet),
+   plano:()=>panel(<MyPlanView key={'plan'+profile.id} owner={profile.id}/>),
+   'planos-admin':()=>panel(<AdminPlans key={'pla'+profile.id} owner={profile.id}/>),
    // Aluno
    profissionais:()=><>{panel(<ProfessionalSearch owner={profile.id} disabled={busy} canRequest={linksReady&&!links.some(row=>row.state!=='revoked')} onRequest={async id=>{await controller.current!.requestLink(id)}} onChat={startChat}/>)}{panel(linksBlock)}</>,
    mensagens:()=>panel(<Chat key={'chat'+profile.id} owner={profile.id} role={profile.role==='admin'?'admin':profile.role==='profissional'?'profissional':'aluno'} startWith={chatWith} onUnreadChange={checkUnread}/>),
@@ -168,7 +173,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    usuarios:()=>panel(<AdminUsers key={'au'+profile.id} owner={profile.id}/>),
    avaliacoes:()=>panel(<AdminReviews key={'rv'+profile.id} owner={profile.id}/>),
    'desafios-admin':()=>panel(<ChallengeManager key={'dca'+profile.id} owner={profile.id} role="admin"/>),
-   medidas:()=>panel(<StudentBody key={'sb'+profile.id} owner={profile.id}/>),
+   medidas:()=>panel(<PlanGate key={'pgm'+profile.id} feature="medidas" onUpgrade={()=>openView('plano')}><StudentBody key={'sb'+profile.id} owner={profile.id}/></PlanGate>),
    conteudos:()=>panel(<ContentLibrary key={'cl'+profile.id} owner={profile.id} onChat={startChat}/>),
    'meus-conteudos':()=>panel(linksReady?<ContentManager key={'cm'+profile.id} owner={profile.id} role="profissional" links={links}/>:<p role="status">Carregando…</p>),
    'conteudos-admin':()=><>{panel(<ContentReview key={'cr'+profile.id} owner={profile.id}/>)}{panel(<ContentManager key={'cma'+profile.id} owner={profile.id} role="admin" links={[]}/>)}</>,
@@ -181,7 +186,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    cadastro:()=><>{kind==='parceiro'&&<PartnerVerification key={'pv'+profile.id} owner={profile.id} onGoProfile={()=>openView('perfil')}/>}{panel(applications)}</>,
    verificacoes:()=>panel(<AdminVerifications key={'av'+profile.id} owner={profile.id}/>),
    'meus-videos':()=>panel(<ProfessionalVideos key={'myvideos'+profile.id} owner={profile.id} disabled={busy}/>),
-   agenda:()=>kind==='parceiro'?panel(<ProAgenda key={'ag'+profile.id} owner={profile.id} students={links.map(l=>({student_id:l.student_id,participant_name:l.participant_name,state:l.state}))}/>):kind==='aluno'?panel(<MyAppointments key={'ma'+profile.id} owner={profile.id}/>):panel(reservations),
+   agenda:()=>kind==='parceiro'?panel(<PlanGate key={'pga'+profile.id} feature="agenda" onUpgrade={()=>openView('plano')}><ProAgenda key={'ag'+profile.id} owner={profile.id} students={links.map(l=>({student_id:l.student_id,participant_name:l.participant_name,state:l.state}))}/></PlanGate>):kind==='aluno'?panel(<PlanGate key={'pga'+profile.id} feature="agenda" onUpgrade={()=>openView('plano')}><MyAppointments key={'ma'+profile.id} owner={profile.id}/></PlanGate>):panel(reservations),
    // Admin
    aprovacoes:()=><><PendingVideosNotice key={'pendingA'+profile.id} owner={profile.id} onOpen={()=>openView('feed')}/>{panel(applications)}</>,
    feed:()=>panel(<AdminVideoReview key={'review'+profile.id} owner={profile.id} disabled={busy}/>),

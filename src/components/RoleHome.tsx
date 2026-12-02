@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {BookOpen,Bot,Crown,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 import {IsisIntro} from '@/components/Brand369'
@@ -20,6 +20,7 @@ const esg:RoleView={id:'esg',label:'Projetos sociais',icon:Leaf,summary:'Projeto
 const ia:RoleView={id:'ia',label:'Treinos com IA',icon:Sparkles,summary:'A IA monta uma sugestão de treino (ou dieta, para nutricionistas) em segundos.'}
 const mensagens:RoleView={id:'mensagens',label:'Mensagens',icon:MessageCircle,summary:'Converse com seu profissional, seus alunos ou a equipe 369.'}
 const comoFunciona:RoleView={id:'como-funciona',label:'Como funciona',icon:Compass,summary:'Os 3 pilares e o passo a passo da 369.'}
+const plano:RoleView={id:'plano',label:'Meu plano',icon:Crown,summary:'Seu plano, usos de IA do mês, usos extras e troca de plano.'}
 const carteira:RoleView={id:'carteira',label:'Carteira',icon:Wallet,summary:'Saldo e reservas do piloto. Sem pagamentos reais.'}
 
 const menus:Record<RoleKind,RoleView[]>={
@@ -31,7 +32,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'desafios',label:'Desafios e água',icon:Trophy,summary:'Aceite desafios, marque seus dias e acompanhe a água que você bebe, com lembretes.'},
   ia,
   {id:'agenda',label:'Minha agenda',icon:CalendarDays,summary:'Suas reservas de horário.'},
-  mensagens,carteira,esg,
+  mensagens,plano,carteira,esg,
   {id:'parceiro',label:'Seja parceiro',icon:Briefcase,summary:'Cadastre-se como profissional da plataforma.'},
   perfil],
  parceiro:[inicio,
@@ -47,7 +48,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'vitrine',label:'Minha vitrine',icon:Store,summary:'Apresentação, formação, modalidades e atendimento que os alunos veem.'},
   {id:'meus-exercicios',label:'Meus exercícios',icon:Library,summary:'Cadastre seus exercícios com explicação e vídeo para usar nos treinos.'},
   {id:'meus-videos',label:'Meus vídeos',icon:Clapperboard,summary:'Envie vídeos para o feed dos alunos da sua região.'},
-  carteira,esg,
+  plano,carteira,esg,
   {id:'cadastro',label:'Meu cadastro profissional',icon:ClipboardCheck,summary:'Especialidade e situação da aprovação.'},
   comoFunciona,perfil],
  parceiro_pendente:[inicio,
@@ -68,6 +69,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'servicos',label:'Serviços recebidos',icon:Inbox,summary:'Eventos de serviços que chegaram à plataforma.'},
   {id:'videos',label:'Vídeos — piloto',icon:Film,summary:'Biblioteca de vídeos em teste.'},
   {id:'esg',label:'Projetos ESG',icon:Leaf,summary:'Analise os projetos enviados.'},
+  {id:'planos-admin',label:'Planos e cotas',icon:Crown,summary:'Valores dos planos, cotas de IA, período de teste, cortesias e pedidos.'},
   {id:'financeiro',label:'Financeiro',icon:Wallet,summary:'Reservas, cashback (rascunho) e carteira.'},
   {id:'termos-admin',label:'Termos e LGPD',icon:Scale,summary:'Termos de Uso, Política de Privacidade, aceite único e o agente jurídico que acompanha as leis.'},
   {id:'radar-admin',label:'Radar 369',icon:FlaskConical,summary:'Estudos da semana para os parceiros: atualizar agora, ocultar itens e publicar notas.'},

@@ -13,10 +13,7 @@ const MODEL: (typeof MODELS)[number] = (MODELS as readonly string[]).includes(en
 const DAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] as const
 // Exercícios com animação no app (mesmos nomes de src/lib/exerciseAnimations.ts). A IA escolhe desta lista em "library".
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
-// Gerações por 24 h. Aluno: sem limite (só se houver o segredo ROUTINE_LIMIT_ALUNO, de 1 a 100).
-// Profissional: 15, ajustável no segredo ROUTINE_LIMIT_PRO (1 a 100).
-const limit = (name: string, fallback: number | null) => { const n = Number(Deno.env.get(name)); return Number.isInteger(n) && n >= 1 && n <= 100 ? n : fallback }
-const LIMITS: Record<'aluno' | 'profissional', number | null> = { aluno: limit('ROUTINE_LIMIT_ALUNO', null), profissional: limit('ROUTINE_LIMIT_PRO', 15) }
+// Cota mensal de IA do plano (treinos, dietas e Ísis somados), contada no banco: ai_worker_take / ai_worker_refund.
 const ORIGINS = (Deno.env.get('ROUTINE_ALLOWED_ORIGINS') || 'https://369wellness.app,https://www.369wellness.app,https://369wellness.ademariom07.workers.dev')
   .split(',').map((v) => v.trim()).filter(Boolean)
 
@@ -175,15 +172,16 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Limite diário de gerações (contado no banco, com a chave de serviço).
+  // Cota mensal do plano (contada no banco, com a chave de serviço). Se a IA falhar, o uso volta como crédito.
   const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
-  const max = LIMITS[role]
-  if (max !== null) {
-    const since = new Date(Date.now() - 86400000).toISOString()
-    const { count } = await service.from('routine_plans').select('id', { count: 'exact', head: true })
-      .eq('author_id', auth.user.id).in('source', ['ia_aluno', 'ia_profissional']).gte('created_at', since)
-    if ((count ?? 0) >= max) return reply(429, { message: `Limite de ${max} gerações por dia atingido. Tente amanhã.` })
+  const { data: take } = await service.rpc('ai_worker_take', { p_user: auth.user.id })
+  const quota = Array.isArray(take) ? take[0] : null
+  if (!quota?.ok) {
+    return reply(402, { code: 'COTA', message: quota && quota.quota > 0
+      ? `Você usou os ${quota.quota} usos de IA do seu plano neste mês. Compre usos extras ou mude de plano em "Meu plano".`
+      : 'O treino por IA faz parte dos planos pagos. Veja as opções em "Meu plano".' })
   }
+  const refund = () => service.rpc('ai_worker_refund', { p_user: auth.user.id })
 
   const client = new Anthropic({ apiKey, timeout: 120_000, maxRetries: 1 })
   let raw: Record<string, unknown>
@@ -199,13 +197,14 @@ Deno.serve(async (req) => {
       output_config: { effort: 'low', format: { type: 'json_schema', schema: body.kind === 'treino' ? trainingSchema : dietSchema } },
       messages: [{ role: 'user', content: `Monte ${body.kind === 'treino' ? 'o treino semanal' : 'o plano alimentar'} para esta pessoa:\n${describe(body.kind, { ...a, days, minutes })}` }],
     })
-    if (message.stop_reason === 'refusal') return reply(422, { message: 'A IA não conseguiu montar este plano. Ajuste as informações ou fale com um profissional.' })
-    if (message.stop_reason === 'max_tokens') return reply(502, { message: 'O plano ficou grande demais. Tente com menos dias.' })
+    if (message.stop_reason === 'refusal') { await refund(); return reply(422, { message: 'A IA não conseguiu montar este plano. Ajuste as informações ou fale com um profissional.' }) }
+    if (message.stop_reason === 'max_tokens') { await refund(); return reply(502, { message: 'O plano ficou grande demais. Tente com menos dias.' }) }
     const text = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
     raw = JSON.parse(text)
   } catch (err) {
     // O código ajuda a achar a causa (ex.: 401 chave inválida, 400 pedido recusado, 429 limite, PARSE resposta fora do formato).
     const code = err instanceof Anthropic.APIError ? String(err.status ?? 'API') : err instanceof SyntaxError ? 'PARSE' : 'REDE'
+    await refund()
     console.error('routine-ai', MODEL, code, err instanceof Error ? err.message : String(err))
     const hint = code === '401' || code === '403' ? ' Verifique a chave ANTHROPIC_API_KEY no Supabase.'
       : code === '400' ? ' Verifique o segredo ROUTINE_MODEL e o escopo da chave (espaço de trabalho).'
@@ -218,6 +217,6 @@ Deno.serve(async (req) => {
     p_id: null, p_student: body.student_id, p_kind: body.kind, p_source: role === 'aluno' ? 'ia_aluno' : 'ia_profissional',
     p_title: plan.title, p_notes: plan.notes || null, p_structure: plan.structure,
   })
-  if (error || typeof planId !== 'string') return reply(422, { message: error?.message || 'Não foi possível salvar o plano.' })
+  if (error || typeof planId !== 'string') { await refund(); return reply(422, { message: error?.message || 'Não foi possível salvar o plano.' }) }
   return reply(200, { plan_id: planId })
 })

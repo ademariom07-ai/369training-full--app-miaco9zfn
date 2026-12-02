@@ -3,12 +3,17 @@
 //   POST /pagamentos            { acao: "conectar" }                  → parceiro logado recebe o link de autorização
 //   POST /pagamentos            { acao: "pagar", appointment_id }     → aluno logado recebe o link de pagamento
 //   GET  /pagamentos/oauth?code=&state=                               → volta da autorização do provedor
+//   POST /pagamentos            { acao: "assinar", tier, period }     → plano da 369 (mensal/anual), pago à 369
+//   POST /pagamentos            { acao: "creditos", quantidade }      → usos extras de IA, pagos à 369
 //   POST /pagamentos/webhook?pro=<id>                                 → aviso do provedor; a função CONFERE o pagamento
 //                                                                       direto na API do provedor antes de confirmar
+//   POST /pagamentos/webhook?plat=1                                   → aviso de pagamento de plano ou créditos (conta da 369)
 // Provedor atual: Mercado Pago (marketplace com OAuth: o dinheiro cai na conta do parceiro; a comissão da 369, se houver,
 // vai como marketplace_fee). Para trocar pelo Asaas, implemente a mesma interface "Provider" abaixo; o resto não muda.
 // Segredos (Edge Functions › Secrets): MP_CLIENT_ID, MP_CLIENT_SECRET (da sua aplicação no Mercado Pago Developers).
-// Opcionais: MP_WEBHOOK_SECRET (assinatura dos avisos), APP_URL (padrão https://369wellness.app/acesso).
+// Opcionais: MP_WEBHOOK_SECRET (assinatura dos avisos), APP_URL (padrão https://369wellness.app/acesso),
+// MP_PLATFORM_ACCESS_TOKEN (Access Token de produção da conta da 369; sem ele, a função usa o token da própria aplicação,
+// obtido com MP_CLIENT_ID e MP_CLIENT_SECRET).
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -19,7 +24,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Tokens = { access_token: string; refresh_token: string | null; expires_in: number; account_id: string }
 type CheckoutInput = { appointment_id: string; title: string; description: string; amount_cents: number; fee_cents: number; payer_email: string | null; pro_id: string }
-type PaymentInfo = { id: string; status: 'pago' | 'pendente' | 'recusado' | 'cancelado' | 'estornado'; amount_cents: number; appointment_id: string | null }
+type PaymentInfo = { id: string; status: 'pago' | 'pendente' | 'recusado' | 'cancelado' | 'estornado'; amount_cents: number; appointment_id: string | null; reference: string }
 interface Provider {
   name: 'mercadopago' | 'asaas'
   authUrl(state: string): string
@@ -68,7 +73,7 @@ const mercadopago: Provider = {
     const r = await fetch(`${MP_API}/v1/payments/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } })
     const j = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(`Pagamento não encontrado (${r.status}).`)
-    return { id: String(j.id), status: mpStatus(String(j.status)), amount_cents: Math.round(Number(j.transaction_amount || 0) * 100), appointment_id: uuid.test(String(j.external_reference)) ? String(j.external_reference) : null }
+    return { id: String(j.id), status: mpStatus(String(j.status)), amount_cents: Math.round(Number(j.transaction_amount || 0) * 100), appointment_id: uuid.test(String(j.external_reference)) ? String(j.external_reference) : null, reference: String(j.external_reference ?? '') }
   },
 }
 async function mpToken(extra: Record<string, string>): Promise<Tokens> {
@@ -77,6 +82,32 @@ async function mpToken(extra: Record<string, string>): Promise<Tokens> {
   const j = await r.json().catch(() => ({}))
   if (!r.ok || !j.access_token) throw new Error(`Autorização recusada pelo Mercado Pago (${r.status}).`)
   return { access_token: String(j.access_token), refresh_token: j.refresh_token ? String(j.refresh_token) : null, expires_in: Number(j.expires_in) || 0, account_id: String(j.user_id ?? '') }
+}
+
+// Conta da 369 (planos e créditos): token próprio ou o da aplicação (client_credentials), guardado por 1 hora.
+let platformCache: { token: string; until: number } | null = null
+async function platformToken() {
+  const fixed = Deno.env.get('MP_PLATFORM_ACCESS_TOKEN')
+  if (fixed) return fixed
+  if (platformCache && platformCache.until > Date.now()) return platformCache.token
+  const t = await mpToken({ grant_type: 'client_credentials' })
+  platformCache = { token: t.access_token, until: Date.now() + 3600000 }
+  return t.access_token
+}
+async function platformCheckout(token: string, i: { order_id: string; title: string; amount_cents: number; payer_email: string | null }) {
+  const body = {
+    items: [{ id: i.order_id, title: i.title.slice(0, 120), quantity: 1, unit_price: i.amount_cents / 100, currency_id: 'BRL' }],
+    payer: i.payer_email ? { email: i.payer_email } : undefined,
+    external_reference: `ord:${i.order_id}`,
+    notification_url: `${FN_URL}/webhook?plat=1`,
+    back_urls: { success: `${APP_URL}?plano=ok#plano`, pending: `${APP_URL}?plano=pendente#plano`, failure: `${APP_URL}?plano=erro#plano` },
+    auto_return: 'approved',
+    statement_descriptor: '369WELLNESS',
+  }
+  const r = await fetch(`${MP_API}/checkout/preferences`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(body) })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok || !j.init_point) throw new Error(`Mercado Pago recusou a cobrança (${r.status}).`)
+  return { id: String(j.id), url: String(j.init_point) }
 }
 
 // ---------- Asaas (próxima etapa: mesma interface) ----------
@@ -141,14 +172,22 @@ Deno.serve(async (req) => {
 
   // Aviso do provedor: sempre responde 200 (para não repetir à toa) e confirma só o que conferir na API.
   if (req.method === 'POST' && url.pathname.endsWith('/webhook')) {
-    const pro = url.searchParams.get('pro') || ''
+    const pro = url.searchParams.get('pro') || '', plat = url.searchParams.get('plat') === '1'
     let body: Record<string, unknown> = {}
     try { body = await req.json() } catch { /* aviso sem corpo */ }
     const type = String(body.type ?? url.searchParams.get('type') ?? url.searchParams.get('topic') ?? '')
     const dataId = String((body.data as { id?: unknown } | undefined)?.id ?? url.searchParams.get('data.id') ?? url.searchParams.get('id') ?? '')
-    if (!uuid.test(pro) || !dataId || (type && type !== 'payment')) return new Response('ok')
+    if ((!plat && !uuid.test(pro)) || !dataId || (type && type !== 'payment')) return new Response('ok')
     const secret = Deno.env.get('MP_WEBHOOK_SECRET')
     if (secret && !(await validMpSignature(secret, req.headers.get('x-signature'), req.headers.get('x-request-id'), dataId))) return new Response('assinatura inválida', { status: 401 })
+    if (plat) {
+      try {
+        const pay = await mercadopago.getPayment(await platformToken(), dataId)
+        const ref = pay.reference.startsWith('ord:') ? pay.reference.slice(4) : ''
+        if (uuid.test(ref)) await db.rpc('plan_worker_result', { p_order: ref, p_provider: 'mercadopago', p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents })
+      } catch (err) { console.error('pagamentos webhook 369', (err as Error).message) }
+      return new Response('ok')
+    }
     try {
       const t = await tokenOf(pro)
       if (!t) return new Response('ok')
@@ -167,7 +206,7 @@ Deno.serve(async (req) => {
   const user = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data: auth } = jwt ? await user.auth.getUser(jwt) : { data: { user: null } }
   if (!auth.user || auth.user.is_anonymous) return json(401, { message: 'Entre na sua conta.' })
-  let body: { acao?: string; appointment_id?: string } = {}
+  let body: { acao?: string; appointment_id?: string; tier?: string; period?: string; quantidade?: number } = {}
   try { body = await req.json() } catch { return json(400, { message: 'Pedido inválido.' }) }
 
   if (body.acao === 'conectar') {
@@ -193,6 +232,24 @@ Deno.serve(async (req) => {
       return json(200, { url: c.url })
     } catch (err) {
       console.error('pagamentos checkout', (err as Error).message)
+      return json(502, { message: 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.' })
+    }
+  }
+  // Planos e créditos: pagos à 369.
+  if (body.acao === 'assinar' || body.acao === 'creditos') {
+    if (!Deno.env.get('MP_PLATFORM_ACCESS_TOKEN') && (!Deno.env.get('MP_CLIENT_ID') || !Deno.env.get('MP_CLIENT_SECRET'))) return json(503, { message: 'Os pagamentos da 369 ainda não foram configurados.' })
+    const b = body as { tier?: string; period?: string; quantidade?: number }
+    const { data } = await db.rpc('plan_worker_order', body.acao === 'assinar'
+      ? { p_user: auth.user.id, p_kind: 'plano', p_tier: String(b.tier ?? ''), p_period: String(b.period ?? ''), p_credits: null }
+      : { p_user: auth.user.id, p_kind: 'creditos', p_tier: null, p_period: null, p_credits: Math.round(Number(b.quantidade)) || 0 })
+    const order = Array.isArray(data) ? data[0] : null
+    if (!order) return json(409, { message: 'Este plano não está disponível para a sua conta.' })
+    try {
+      const c = await platformCheckout(await platformToken(), { order_id: order.order_id, title: `${order.title} — 369 WELLNESS`, amount_cents: order.amount_cents, payer_email: order.payer_email })
+      await db.rpc('plan_worker_save_checkout', { p_order: order.order_id, p_checkout_id: c.id, p_url: c.url })
+      return json(200, { url: c.url })
+    } catch (err) {
+      console.error('pagamentos 369', (err as Error).message)
       return json(502, { message: 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.' })
     }
   }
