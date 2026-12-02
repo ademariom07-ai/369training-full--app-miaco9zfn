@@ -86,3 +86,7 @@ begin
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;
+-- SQL 52: o Básico do parceiro tem agenda.
+do $t$ begin
+ if not exists (select 1 from public.plan_catalog where audience = 'parceiro' and tier = 'basico' and 'agenda' = any(features)) then raise exception 'basic agenda'; end if;
+end $t$;
