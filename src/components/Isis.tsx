@@ -2,8 +2,9 @@ import React,{useEffect,useRef,useState} from 'react'
 import {Mic,MicOff,Send} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {RoutineDisplay} from '@/components/Routines'
-import {AGENDA_ACTIONS,ASSISTANT_NAME,askIsis,type IsisMessage,type IsisResult} from '@/lib/supabase/isis'
+import {AGENDA_ACTIONS,CRM_ACTIONS,ASSISTANT_NAME,askIsis,type IsisMessage,type IsisResult} from '@/lib/supabase/isis'
 import {listRoutines,publishRoutine,type Routine} from '@/lib/supabase/routines'
+import {crmLog} from '@/lib/supabase/crm'
 import type {ParticipantLink} from '@/lib/supabase/participantLinks'
 
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
@@ -27,7 +28,26 @@ function AgendaResult({result}:{result:IsisResult}){
  return <p className={card+' border-[#a5ce41] text-sm'}><b>✓ {label}</b>{result.type!=='liberar_dia'&&<> · {result.student_name}</>} · {result.summary}</p>
 }
 
+// CRM: mensagem pronta (o envio pelo WhatsApp é sempre do profissional) ou alteração feita no contato.
+export function CrmResult({result}:{result:IsisResult}){
+ const [copied,setCopied]=useState(false),[sent,setSent]=useState(false)
+ if(result.status==='erro')return <p className={card+' border-amber-300 bg-amber-50 text-sm'}><b>{result.student_name}:</b> {result.error||'não foi possível concluir.'}</p>
+ if(result.type!=='crm_mensagem')return <p className={card+' border-[#a5ce41] text-sm'}><b>✓ CRM</b> · {result.student_name} · {result.summary}</p>
+ const logSent=()=>{setSent(true);if(result.contact_id)void crmLog(result.contact_id,'whatsapp',(result.message||'').slice(0,1000)).catch(()=>undefined)}
+ async function copy(){try{await navigator.clipboard.writeText(result.message||'');setCopied(true)}catch{setCopied(false)}}
+ return <div className={card+' space-y-2'}>
+  <p className="font-bold">Mensagem para {result.student_name}</p>
+  <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-2 text-sm">{result.message}</p>
+  <div className="flex flex-wrap gap-2">
+   {result.whatsapp?<a href={result.whatsapp} target="_blank" rel="noopener noreferrer" onClick={logSent} className="inline-flex h-10 items-center rounded-md bg-[#25D366] px-4 text-sm font-bold text-white">{sent?'✓ Aberto no WhatsApp':'Enviar pelo WhatsApp'}</a>
+    :<span className="text-sm text-slate-600">Contato sem telefone no CRM.</span>}
+   <Button type="button" variant="outline" onClick={()=>void copy()}>{copied?'Copiada':'Copiar'}</Button>
+  </div>
+ </div>
+}
+
 function ResultCard({result,onChanged}:{result:IsisResult,onChanged:()=>void}){
+ if(CRM_ACTIONS.includes(result.type))return <CrmResult result={result}/>
  if(AGENDA_ACTIONS.includes(result.type))return <AgendaResult result={result}/>
  return <PlanResult result={result} onChanged={onChanged}/>
 }
@@ -56,7 +76,7 @@ const intro:Record<string,string>={
 }
 function suggestionsFor(area:string,first?:string){
  const who=first||'meu aluno'
- const agenda=['Libera sábado das 8h às 12h.','Organiza minha agenda da semana: o que você sugere?']
+ const agenda=['Libera sábado das 8h às 12h.','Organiza minha agenda da semana: o que você sugere?','Quem do meu CRM está sumido? Escreve uma mensagem para cada um.','Quais retornos e aniversários tenho esta semana?']
  if(area==='nutricao')return [`Monta a dieta de ${who} com 5 refeições. Usa os registros de treino dele(a).`,'O que o Radar 369 trouxe de novo em nutrição?',`Agenda ${who} na quinta às 8h.`,...agenda]
  if(area==='psicologia')return ['Quem está parado ou desmotivado nos treinos?',`Escreve uma mensagem de acompanhamento para ${who}.`,'Ideias de conteúdo sobre ansiedade e exercício (use o Radar).',...agenda]
  if(area==='fisioterapia')return [`Monta o programa de exercícios de ${who} para a dor lombar relatada.`,'Algum aluno relatou dor? O que você sugere ajustar?','O que o Radar 369 trouxe de novo em fisioterapia?',...agenda]

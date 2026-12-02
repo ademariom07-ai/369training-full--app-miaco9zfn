@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import Isis from './Isis'
+import Isis,{CrmResult} from './Isis'
 import {parseIsisResponse} from '@/lib/supabase/isis'
 import {roleMenu} from './RoleHome'
 
@@ -19,5 +19,16 @@ describe('Ísis, assistente do profissional',()=>{
  it('abre com sugestões usando o nome do primeiro aluno',()=>{
   const html=renderToStaticMarkup(<Isis owner="o" onOpenPlans={()=>{}} links={[{student_id:id,professional_id:id,state:'active',participant_name:'Célia Souza',requested_at:''} as never]}/>)
   expect(html).toContain('Sou a <b>Ísis</b>');expect(html).toContain('Cria o treino da semana de Célia')
+ })
+ it('lê resultados do CRM e só aceita links do WhatsApp',()=>{
+  const r=parseIsisResponse({reply:'ok',results:[
+   {type:'crm_mensagem',student_id:null,student_name:'Bia',plan_id:null,status:'mensagem',contact_id:id,message:'Oi, Bia!',whatsapp:'https://wa.me/5511999998888?text=Oi%2C%20Bia!'},
+   {type:'crm_mensagem',student_id:null,student_name:'Zé',plan_id:null,status:'mensagem',contact_id:id,message:'Oi',whatsapp:'https://evil.example/x'},
+   {type:'crm_retorno',student_id:null,student_name:'Bia',plan_id:null,status:'crm',contact_id:id,summary:'Retorno qui 10/12 às 09h'}]})
+  expect(r.results).toHaveLength(3);expect(r.results[0].whatsapp).toContain('wa.me/5511999998888');expect(r.results[1].whatsapp).toBeNull();expect(r.results[2].contact_id).toBe(id)
+  const msg=renderToStaticMarkup(<CrmResult result={r.results[0]}/>)
+  expect(msg).toContain('Mensagem para Bia');expect(msg).toContain('Enviar pelo WhatsApp');expect(msg).toContain('Oi, Bia!')
+  expect(renderToStaticMarkup(<CrmResult result={r.results[1]}/>)).toContain('Contato sem telefone')
+  expect(renderToStaticMarkup(<CrmResult result={r.results[2]}/>)).toContain('Retorno qui 10/12')
  })
 })

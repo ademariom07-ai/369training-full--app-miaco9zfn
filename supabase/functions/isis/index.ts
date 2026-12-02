@@ -6,6 +6,9 @@
 // nutrição (dietas por refeição) e psicologia (sem prescrição: acompanhamento, mensagens, conteúdo e agenda).
 // Usa também os estudos do Radar 369 da área e a agenda (serviços, dias liberados, agendamentos): agenda alunos,
 // libera/bloqueia horários e cancela, sempre a pedido do profissional.
+// CRM (planos com o recurso "crm_ia": Premium e Pro Parceiro): lê os contatos do CRM do profissional, aponta sumidos,
+// retornos, aniversariantes e vencimentos, escreve mensagens (o envio pelo WhatsApp é sempre do profissional), marca
+// retornos, muda a situação e registra notas. Na psicologia, as anotações clínicas nunca são enviadas à IA.
 // Tudo é gravado com o login do próprio profissional (funções save_routine/publish_routine), que conferem as permissões.
 // Arquivo único para colar no painel do Supabase (Edge Functions › Deploy a new function › Via editor), com o nome "isis".
 // Usa os mesmos segredos da "routine-ai": ANTHROPIC_API_KEY (obrigatório), ROUTINE_MODEL e ROUTINE_ALLOWED_ORIGINS.
@@ -22,7 +25,8 @@ const DAY_NAMES: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
 const TRAINING_AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais']
 const AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais', 'nutricao', 'psicologia'] as const
-const ACTION_TYPES = ['criar', 'alterar', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento'] as const
+const ACTION_TYPES = ['criar', 'alterar', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento', 'crm_retorno', 'crm_situacao', 'crm_registro', 'crm_mensagem'] as const
+const CRM_STATUS = ['novo', 'em_contato', 'ativo', 'inativo'] as const
 const limitEnv = Number(Deno.env.get('ISIS_LIMIT_PRO'))
 const LIMIT = Number.isInteger(limitEnv) && limitEnv >= 1 && limitEnv <= 500 ? limitEnv : 60
 const ORIGINS = (Deno.env.get('ROUTINE_ALLOWED_ORIGINS') || 'https://369wellness.app,https://www.369wellness.app,https://369wellness.ademariom07.workers.dev')
@@ -59,12 +63,13 @@ const outputSchema = {
     reply: { type: 'string' },
     actions: { type: 'array', items: {
       type: 'object', additionalProperties: false,
-      required: ['type', 'student', 'kind', 'title', 'notes', 'days', 'meals', 'service', 'date', 'hour', 'hours', 'appointment', 'note'],
+      required: ['type', 'student', 'kind', 'title', 'notes', 'days', 'meals', 'service', 'date', 'hour', 'hours', 'appointment', 'note', 'contact', 'status'],
       properties: {
         type: { type: 'string', enum: [...ACTION_TYPES] }, student: { type: 'integer' }, kind: { type: 'string', enum: ['treino', 'dieta', ''] },
         title: { type: 'string' }, notes: { type: 'string' }, days: { type: 'array', items: daySchema }, meals: { type: 'array', items: mealSchema },
         service: { type: 'integer' }, date: { type: 'string' }, hour: { type: 'integer' }, hours: { type: 'array', items: { type: 'integer' } },
         appointment: { type: 'integer' }, note: { type: 'string' },
+        contact: { type: 'integer' }, status: { type: 'string', enum: [...CRM_STATUS, ''] },
       },
     } },
   },
@@ -86,7 +91,7 @@ const AREA_GUIDE: Record<string, string> = {
 - Se o profissional mencionar risco (ideação suicida, autolesão, violência), lembre do protocolo de emergência: CVV 188, SAMU 192 e encaminhamento imediato.`,
 }
 
-function systemFor(area: string) {
+function systemFor(area: string, crm: boolean) {
   const prescribes = area !== 'psicologia'
   return `Você é a ${NAME}, assistente virtual da 369 WELLNESS (pilares: foco, disciplina e estratégia). Você trabalha para um profissional parceiro e o ajuda no dia a dia com os alunos dele. Fale em português do Brasil, de forma curta, simpática e direta, como uma colega de trabalho. O profissional é quem decide: você sugere, ele valida.
 
@@ -105,11 +110,19 @@ Agenda: você recebe os serviços (S1, S2…), os dias liberados com horários l
 - "Organizar a agenda": analise e sugira no "reply" (ex.: concentrar atendimentos, liberar horários que os alunos mais usam, dias vazios, sinais pendentes). Só execute mudanças se ele pedir para aplicar.
 - Datas: "hoje", "amanhã", "quinta" referem-se à próxima data a partir de hoje (veja o calendário no contexto). Se faltar dado (aluno, serviço, dia ou hora) ou houver dúvida, pergunte antes (actions = []).
 
+CRM: ${crm ? `você recebe os contatos do CRM do profissional (C1, C2…), com situação (novo, em contato, ativo, inativo), listas (sumidos há 7 dias, retorno hoje, aniversário na semana, vencimento na semana, sem avaliação há 30 dias), retorno marcado, último treino, etiquetas e dados da área.
+- Perguntas como "quem está sumido?", "meus retornos de hoje", "aniversariantes" ou "como está meu funil?": responda no "reply", curto, um contato por linha, com uma sugestão prática. Sem ações, a não ser que ele peça.
+- "crm_mensagem": escreve uma mensagem pronta para o contato "contact" (número do C) em "note" (até 600 caracteres, tom do profissional, primeiro nome, sem prometer resultado, sem dados de saúde sensíveis). O envio é sempre do profissional, pelo WhatsApp: você só prepara. Pode preparar uma para cada contato pedido.
+- "crm_retorno": marca o próximo retorno do contato "contact" em "date" (AAAA-MM-DD) e "hour" (0 a 23), com o lembrete em "note". O celular dele avisa na hora.
+- "crm_situacao": muda a situação do contato "contact" para "status".
+- "crm_registro": registra no histórico do contato "contact" o que o profissional contou ("note"), por exemplo "liguei e ele volta segunda".
+- Use os contatos C para tudo do CRM (os números de aluno 1, 2… são só para treinos, dietas e agenda). Se o nome não estiver no CRM ou houver dúvida, pergunte.` : `o recurso "Ísis no CRM" não está no plano deste profissional. Se ele pedir algo do CRM (sumidos, retornos, mensagens para contatos, funil), diga que a Ísis no CRM faz parte dos planos Premium e Pro Parceiro, em "Meu plano", e que as listas inteligentes do menu CRM continuam disponíveis. Não use ações crm_*.`}
+
 Ações (campo "actions"; preencha todos os campos, usando vazio/0/[] no que não se aplica):
 ${prescribes ? `- "criar": monta um plano novo (rascunho) para o aluno. kind = "${area === 'nutricao' ? 'dieta' : 'treino'}". Preencha title, notes e ${area === 'nutricao' ? '"meals"' : '"days"'}.
 - "alterar": muda o RASCUNHO atual do aluno. Devolva o plano COMPLETO já com as mudanças (não só a parte alterada). Se não há rascunho, use "criar" partindo do publicado.
 - "enviar": publica o rascunho atual para o aluno. SOMENTE quando o profissional disser claramente para enviar/confirmar/publicar. Deixe title, notes, days e meals vazios.
-` : ''}- "agendar", "liberar_dia", "cancelar_agendamento": como descrito acima.
+` : ''}- "agendar", "liberar_dia", "cancelar_agendamento": como descrito acima.${crm ? '\n- "crm_mensagem", "crm_retorno", "crm_situacao", "crm_registro": como descrito no CRM. Use "contact" = 0 nas outras ações e "status" vazio.' : ''}
 - Pode haver várias ações numa resposta. Sem pedido de mudança, actions = [].
 ${area === 'nutricao' ? `
 Regras das dietas: horários coerentes com a rotina (pergunte se não souber); quantidades em medidas caseiras e gramas quando útil; 1 a 2 substituições por item em "subs"; em "notes" do plano, hidratação e orientações gerais.` : prescribes ? `
@@ -233,6 +246,34 @@ export function agendaText(today: string, services: Service[], days: ADay[], app
   return lines.join('\n')
 }
 
+// CRM do profissional (só com o recurso "crm_ia" no plano).
+type Contact = { id: string; student_id: string | null; name: string; phone: string | null; email: string | null; status: string; origin: string; tags: string[]; fields: Record<string, string>;
+  notes: string; birthday: string | null; due_day: number | null; next_followup_at: string | null; followup_note: string; last_activity: string | null; linked: boolean; lists: string[] }
+const CRM_LABEL: Record<string, string> = { novo: 'novo', em_contato: 'em contato', ativo: 'ativo', inativo: 'inativo' }
+const LIST_LABEL: Record<string, string> = { sumidos: 'sumido há 7+ dias', retornos: 'retorno hoje', aniversariantes: 'aniversário na semana', vencimentos: 'vencimento na semana', sem_avaliacao: 'sem avaliação há 30 dias' }
+export function whatsappUrl(phone: string | null, text: string) {
+  const digits = (phone || '').replace(/\D/g, '')
+  if (digits.length < 10) return null
+  return `https://wa.me/${digits.length <= 11 ? '55' + digits : digits}?text=${encodeURIComponent(text)}`
+}
+export function crmText(contacts: Contact[], area: string, today: string) {
+  if (!contacts.length) return 'Nenhum contato no CRM ainda.'
+  return contacts.map((c, i) => {
+    const fields = Object.entries(c.fields || {}).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${clip(String(v), 60)}`).slice(0, 5)
+    const fu = c.next_followup_at ? spParts(c.next_followup_at) : null
+    return [`C${i + 1}. ${clip(c.name, 80)} — ${CRM_LABEL[c.status] || c.status}${c.linked ? ', aluno vinculado' : c.origin === 'agenda' ? ', agendou com você' : ', contato de fora do app'}`,
+      c.lists.length ? `listas: ${c.lists.map((l) => LIST_LABEL[l] || l).join(', ')}` : '',
+      fu ? `retorno ${dm(fu.day)} ${hh(fu.hour)}${c.followup_note && area !== 'psicologia' ? ` (${clip(c.followup_note, 100)})` : ''}` : '',
+      c.linked ? `último treino: ${c.last_activity ? `há ${daysBetween(c.last_activity, today)} dia(s)` : 'nenhum registrado'}` : '',
+      c.phone ? 'tem WhatsApp' : 'sem telefone',
+      c.tags.length ? `etiquetas: ${c.tags.slice(0, 5).join(', ')}` : '',
+      fields.length ? fields.join('; ') : '',
+      // Psicologia: anotações clínicas são sigilosas e nunca vão para a IA.
+      area !== 'psicologia' && c.notes ? `obs.: ${clip(c.notes, 200)}` : '',
+    ].filter(Boolean).join(' · ')
+  }).join('\n')
+}
+
 Deno.serve(async (req) => {
   const headers = { ...cors(req.headers.get('Origin')), 'Content-Type': 'application/json' }
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers })
@@ -279,6 +320,12 @@ Deno.serve(async (req) => {
   }
   const refund = () => service.rpc('ai_worker_refund', { p_user: me })
   await service.from('assistant_calls').insert({ user_id: me })
+  // Ísis no CRM: só quando o plano tem o recurso (lido com o login do profissional).
+  const { data: planRows } = await user.rpc('my_plan')
+  const crmOn = Array.isArray(planRows) && Array.isArray(planRows[0]?.features) && planRows[0].features.includes('crm_ia')
+  const { data: crmRows } = crmOn ? await user.rpc('crm_list', { p_list: 'todos', p_query: null }) : { data: [] }
+  const contacts = ((crmRows || []) as Contact[]).map((c) => ({ ...c, lists: c.lists || [], tags: c.tags || [], fields: c.fields && typeof c.fields === 'object' ? c.fields : {} })).filter((c) => c.status !== 'inativo' || c.lists.length || c.next_followup_at)
+    .sort((a, b) => b.lists.length - a.lists.length).slice(0, 60)
 
   // Alunos ativos e seus relatórios (lidos com o login do profissional, então valem as mesmas permissões do app).
   const { data: links } = await service.from('student_professional_links').select('student_id').eq('professional_id', me).eq('state', 'active').limit(40)
@@ -309,7 +356,7 @@ Deno.serve(async (req) => {
   const services = ((svcRows || []) as Service[]).filter((s) => s.active)
   const appts = ((apptRows || []) as Appt[]).filter((a) => a.status === 'aguardando_sinal' || a.status === 'confirmado')
   const radarText = (radar || []).length ? 'Radar 369 (estudos recentes da área):\n' + (radar || []).map((r) => `- ${clip(r.title_pt, 160)} (${r.evidence}${r.pub_year ? ', ' + r.pub_year : ''}): ${clip(r.summary_pt, 400)}${r.practice_pt ? ` Na prática: ${clip(r.practice_pt, 250)}` : ''}`).join('\n') : 'Radar 369: ainda sem estudos desta área.'
-  const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\nAlunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
+  const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\n${crmOn ? 'CRM\n' + crmText(contacts, area, today) + '\n\n' : ''}Alunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
     `${i + 1}. ${s.name}${s.goal ? ` — objetivo: ${s.goal}` : ''}`,
     planKind ? (s.published ? ` ${planKind === 'dieta' ? 'Dieta' : 'Treino'} publicado: "${s.published.title}"\n${planText(s.published, false)}` : ` Sem ${planKind} publicado.`) : '',
     planKind ? (s.draft ? ` RASCUNHO atual: "${s.draft.title}"${s.draft.notes ? ` (orientações: ${clip(s.draft.notes, 300)})` : ''}\n${planText(s.draft, true)}` : ' Sem rascunho.') : '',
@@ -324,7 +371,7 @@ Deno.serve(async (req) => {
     const fallback = MODEL === 'claude-haiku-5-5' ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
     const convo = messages.map((m, i) => i === messages.length - 1 ? { role: m.role, content: `${context}\n\n---\nMensagem do profissional: ${m.content}` } : m)
     const message = await client.beta.messages.create({
-      model: MODEL, max_tokens: 16000, ...fallback, system: systemFor(area),
+      model: MODEL, max_tokens: 16000, ...fallback, system: systemFor(area, crmOn),
       output_config: { effort: 'low', format: { type: 'json_schema', schema: outputSchema } },
       messages: convo,
     })
@@ -339,12 +386,37 @@ Deno.serve(async (req) => {
   }
 
   // Executa as ações com o login do profissional.
-  const results: { type: string; student_id: string | null; student_name: string; plan_id: string | null; status: string; kind?: string; summary?: string; error?: string }[] = []
+  const results: { type: string; student_id: string | null; student_name: string; plan_id: string | null; status: string; kind?: string; summary?: string; error?: string; contact_id?: string; message?: string; whatsapp?: string | null }[] = []
   for (const a of (Array.isArray(out.actions) ? out.actions : []).slice(0, 8) as Record<string, unknown>[]) {
     const type = String(a.type)
     if (!(ACTION_TYPES as readonly string[]).includes(type)) continue
     const s = students[Number(a.student) - 1]
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date)) ? String(a.date) : ''
+    // CRM
+    if (type.startsWith('crm_')) {
+      const c = crmOn ? contacts[Number(a.contact) - 1] : undefined
+      if (!c) { results.push({ type, student_id: null, student_name: 'CRM', plan_id: null, status: 'erro', error: crmOn ? 'Contato não encontrado no CRM.' : 'A Ísis no CRM faz parte dos planos Premium e Pro Parceiro.' }); continue }
+      const base = { type, student_id: c.student_id, student_name: c.name, plan_id: null, contact_id: c.id }
+      if (type === 'crm_mensagem') {
+        const text = clip(a.note, 600)
+        results.push({ ...base, status: text ? 'mensagem' : 'erro', message: text, whatsapp: whatsappUrl(c.phone, text), error: text ? undefined : 'Mensagem vazia.' })
+        continue
+      }
+      if (type === 'crm_registro') {
+        const { error } = await user.rpc('crm_log', { p_id: c.id, p_kind: 'nota', p_note: clip(a.note, 1000) })
+        results.push({ ...base, status: error ? 'erro' : 'crm', summary: 'Anotado no histórico', error: error?.message })
+        continue
+      }
+      const hour = Number(a.hour), status = String(a.status)
+      if (type === 'crm_retorno' && (!date || !Number.isInteger(hour) || hour < 0 || hour > 23)) { results.push({ ...base, status: 'erro', error: 'Faltou a data ou a hora do retorno.' }); continue }
+      if (type === 'crm_situacao' && !(CRM_STATUS as readonly string[]).includes(status)) { results.push({ ...base, status: 'erro', error: 'Situação inválida.' }); continue }
+      const at = type === 'crm_retorno' ? new Date(`${date}T${String(hour).padStart(2, '0')}:00:00-03:00`).toISOString() : c.next_followup_at
+      const { error } = await user.rpc('crm_save', { p_id: c.id, p_name: c.name, p_phone: c.phone || '', p_email: c.email || '', p_status: type === 'crm_situacao' ? status : c.status, p_tags: c.tags,
+        p_fields: c.fields, p_notes: c.notes, p_birthday: c.birthday, p_due_day: c.due_day, p_next_followup_at: at,
+        p_followup_note: type === 'crm_retorno' ? clip(a.note, 200) : c.followup_note })
+      results.push({ ...base, status: error ? 'erro' : 'crm', summary: type === 'crm_retorno' ? `Retorno ${dm(date)} às ${hh(hour)}${clip(a.note, 200) ? ' · ' + clip(a.note, 200) : ''}` : `Situação: ${CRM_LABEL[status]}`, error: error?.message })
+      continue
+    }
     // Agenda
     if (type === 'agendar') {
       const svc = services[Number(a.service) - 1], hour = Number(a.hour)
