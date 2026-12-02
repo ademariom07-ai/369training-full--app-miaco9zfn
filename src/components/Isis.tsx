@@ -5,6 +5,7 @@ import {RoutineDisplay} from '@/components/Routines'
 import {AGENDA_ACTIONS,CRM_ACTIONS,ASSISTANT_NAME,askIsis,type IsisMessage,type IsisResult} from '@/lib/supabase/isis'
 import {listRoutines,publishRoutine,type Routine} from '@/lib/supabase/routines'
 import {crmLog} from '@/lib/supabase/crm'
+import {openChat,sendChat} from '@/lib/supabase/chat'
 import type {ParticipantLink} from '@/lib/supabase/participantLinks'
 
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
@@ -29,25 +30,39 @@ function AgendaResult({result}:{result:IsisResult}){
 }
 
 // CRM: mensagem pronta (o envio pelo WhatsApp é sempre do profissional) ou alteração feita no contato.
-export function CrmResult({result}:{result:IsisResult}){
- const [copied,setCopied]=useState(false),[sent,setSent]=useState(false)
+export function CrmResult({result,canChat=false,onChat}:{result:IsisResult,canChat?:boolean,onChat?:(id:string)=>void}){
+ const [text,setText]=useState(result.message||''),[copied,setCopied]=useState(false),[sent,setSent]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  if(result.status==='erro')return <p className={card+' border-amber-300 bg-amber-50 text-sm'}><b>{result.student_name}:</b> {result.error||'não foi possível concluir.'}</p>
  if(result.type!=='crm_mensagem')return <p className={card+' border-[#a5ce41] text-sm'}><b>✓ CRM</b> · {result.student_name} · {result.summary}</p>
- const logSent=()=>{setSent(true);if(result.contact_id)void crmLog(result.contact_id,'whatsapp',(result.message||'').slice(0,1000)).catch(()=>undefined)}
- async function copy(){try{await navigator.clipboard.writeText(result.message||'');setCopied(true)}catch{setCopied(false)}}
- return <div className={card+' space-y-2'}>
-  <p className="font-bold">Mensagem para {result.student_name}</p>
-  <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-2 text-sm">{result.message}</p>
+ const body=text.trim()
+ // O link do WhatsApp acompanha o texto revisado pelo profissional.
+ const wa=result.whatsapp&&body?result.whatsapp.split('?')[0]+'?text='+encodeURIComponent(body):null
+ const log=(how:'whatsapp'|'nota',note:string)=>{if(result.contact_id)void crmLog(result.contact_id,how,note.slice(0,1000)).catch(()=>undefined)}
+ async function copy(){try{await navigator.clipboard.writeText(body);setCopied(true)}catch{setCopied(false)}}
+ async function sendApp(){
+  if(!result.student_id||!body)return
+  setBusy(true);setError('')
+  try{await sendChat(await openChat(result.student_id),body);setSent('app');log('nota','Mensagem enviada no chat do app: '+body)}
+  catch(err){setError(errorText(err,'Não foi possível enviar no chat.'))}finally{setBusy(false)}
+ }
+ return <div className={card+' space-y-2'+(sent?' border-[#a5ce41]':'')}>
+  <p className="font-bold">Mensagem para {result.student_name}{sent==='app'?' · ✓ Enviada no chat do app':sent==='whatsapp'?' · ✓ Aberta no WhatsApp':''}</p>
+  <label className="block text-xs text-slate-600">Confira e ajuste antes de enviar
+   <textarea aria-label={'Mensagem para '+result.student_name} value={text} maxLength={2000} rows={Math.min(8,Math.max(3,Math.ceil(text.length/60)))} onChange={e=>{setText(e.target.value);setCopied(false)}} className="mt-1 w-full rounded-lg border bg-slate-50 p-2 text-sm text-slate-900"/>
+  </label>
   <div className="flex flex-wrap gap-2">
-   {result.whatsapp?<a href={result.whatsapp} target="_blank" rel="noopener noreferrer" onClick={logSent} className="inline-flex h-10 items-center rounded-md bg-[#25D366] px-4 text-sm font-bold text-white">{sent?'✓ Aberto no WhatsApp':'Enviar pelo WhatsApp'}</a>
-    :<span className="text-sm text-slate-600">Contato sem telefone no CRM.</span>}
-   <Button type="button" variant="outline" onClick={()=>void copy()}>{copied?'Copiada':'Copiar'}</Button>
+   {canChat&&result.student_id&&<Button type="button" disabled={busy||!body||sent==='app'} onClick={()=>void sendApp()}>{sent==='app'?'✓ Enviada no chat':'Enviar no chat do app'}</Button>}
+   {wa?<a href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>{setSent(v=>v||'whatsapp');log('whatsapp',body)}} className="inline-flex h-10 items-center rounded-md bg-[#25D366] px-4 text-sm font-bold text-white">Enviar pelo WhatsApp</a>
+    :!canChat&&<span className="self-center text-sm text-slate-600">Contato sem telefone no CRM.</span>}
+   <Button type="button" variant="outline" disabled={!body} onClick={()=>void copy()}>{copied?'Copiada':'Copiar'}</Button>
+   {sent==='app'&&onChat&&result.student_id&&<Button type="button" variant="outline" onClick={()=>onChat(result.student_id!)}>Abrir conversa</Button>}
   </div>
+  {error&&<p role="alert" className="text-sm">{error}</p>}
  </div>
 }
 
-function ResultCard({result,onChanged}:{result:IsisResult,onChanged:()=>void}){
- if(CRM_ACTIONS.includes(result.type))return <CrmResult result={result}/>
+function ResultCard({result,onChanged,canChat,onChat}:{result:IsisResult,onChanged:()=>void,canChat:boolean,onChat?:(id:string)=>void}){
+ if(CRM_ACTIONS.includes(result.type))return <CrmResult result={result} canChat={canChat} onChat={onChat}/>
  if(AGENDA_ACTIONS.includes(result.type))return <AgendaResult result={result}/>
  return <PlanResult result={result} onChanged={onChanged}/>
 }
@@ -84,7 +99,7 @@ function suggestionsFor(area:string,first?:string){
  return [`Cria o treino da semana de ${who}. Usa os registros dele(a) e me traz para eu validar.`,'Quem está evoluindo e quem está parado?','O que o Radar 369 trouxe de novo? Dá para usar nos treinos?',`Agenda ${who} na quinta às 7h.`,...agenda]
 }
 
-export default function Isis({owner,links,onOpenPlans,specialty='educacao_fisica'}:{owner:string,links:ParticipantLink[],onOpenPlans:()=>void,specialty?:string|null}){
+export default function Isis({owner,links,onOpenPlans,onChat,specialty='educacao_fisica'}:{owner:string,links:ParticipantLink[],onOpenPlans:()=>void,onChat?:(id:string)=>void,specialty?:string|null}){
  const area=specialty||'educacao_fisica'
  const students=links.filter(l=>l.state==='active')
  const [turns,setTurns]=useState<Turn[]>(()=>loadTurns(owner)),[text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -112,7 +127,7 @@ export default function Isis({owner,links,onOpenPlans,specialty='educacao_fisica
    {turns.map((t,i)=>t.role==='user'
     ?<p key={i} className="ml-auto max-w-[85%] whitespace-pre-line rounded-[16px_4px_16px_16px] bg-[#33325a] p-3 text-[#f7f6f2]">{t.content}</p>
     :<div key={i} className="flex max-w-[95%] gap-2"><IsisAvatar size={32}/><div className="flex-1 space-y-2"><p className="whitespace-pre-line rounded-[4px_16px_16px_16px] border border-[#dddee4] bg-white p-3">{t.content}</p>
-      {t.results?.map((r,j)=><ResultCard key={j+(r.plan_id||'')} result={r} onChanged={()=>{}}/>)}</div></div>)}
+      {t.results?.map((r,j)=><ResultCard key={j+(r.plan_id||'')} result={r} onChanged={()=>{}} canChat={!!r.student_id&&students.some(l=>l.student_id===r.student_id)} onChat={onChat}/>)}</div></div>)}
    {busy&&<p role="status" className="flex items-center gap-2 text-sm text-[#626274]"><IsisAvatar size={24}/>{ASSISTANT_NAME} está pensando…</p>}
    <div ref={end}/>
   </div>

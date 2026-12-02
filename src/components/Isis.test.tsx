@@ -29,6 +29,8 @@ describe('Ísis, assistente do profissional',()=>{
   const msg=renderToStaticMarkup(<CrmResult result={r.results[0]}/>)
   expect(msg).toContain('Mensagem para Bia');expect(msg).toContain('Enviar pelo WhatsApp');expect(msg).toContain('Oi, Bia!')
   expect(renderToStaticMarkup(<CrmResult result={r.results[1]}/>)).toContain('Contato sem telefone')
+  const linked=renderToStaticMarkup(<CrmResult result={{...r.results[0],student_id:id}} canChat/>)
+  expect(linked).toContain('Enviar no chat do app');expect(linked).toContain('Confira e ajuste');expect(msg).not.toContain('Enviar no chat do app')
   expect(renderToStaticMarkup(<CrmResult result={r.results[2]}/>)).toContain('Retorno qui 10/12')
  })
 })

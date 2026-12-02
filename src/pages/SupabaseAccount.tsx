@@ -186,7 +186,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    // Parceiro
    alunos:()=>hubLink?panel(<StudentHub key={'hub'+hubLink.student_id} owner={profile.id} link={hubLink} onBack={()=>setHubStudent(null)} onChat={startChat} onAi={id=>{setAiStudent(id);openView('ia')}} onRevoke={async()=>{await controller.current!.revokeLink(hubLink);setHubStudent(null)}}/>):panel(linksBlock),
    treinos:()=><>{panel(linksReady?<ProRoutines key={'pr'+profile.id} owner={profile.id} links={links} onAi={id=>{setAiStudent(id);openView('ia')}}/>:<p role="status">Carregando…</p>)}{panel(<details><summary className="min-h-11 cursor-pointer py-2 font-bold">Planos em texto (modelo anterior)</summary><div className="mt-3">{training}</div></details>)}</>,
-   isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} specialty={specialty} onOpenPlans={()=>openView('treinos')}/>:<p role="status">Carregando…</p>),
+   isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} specialty={specialty} onOpenPlans={()=>openView('treinos')} onChat={startChat}/>:<p role="status">Carregando…</p>),
    cadastro:()=><>{kind==='parceiro'&&<PartnerVerification key={'pv'+profile.id} owner={profile.id} onGoProfile={()=>openView('perfil')}/>}{panel(applications)}</>,
    verificacoes:()=>panel(<AdminVerifications key={'av'+profile.id} owner={profile.id}/>),
    'meus-videos':()=>panel(<ProfessionalVideos key={'myvideos'+profile.id} owner={profile.id} disabled={busy}/>),
