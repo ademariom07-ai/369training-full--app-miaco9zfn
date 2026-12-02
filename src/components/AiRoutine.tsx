@@ -62,7 +62,7 @@ export default function AiRoutine({owner,role,links,initialStudent,onOpenPlans}:
     <label className="font-semibold">Minutos por treino<Input type="number" min={15} max={120} step={5} value={a.minutes} onChange={e=>set('minutes',Number(e.target.value))}/></label>
     <label className="font-semibold">Onde vai treinar<select className={field} value={a.place} onChange={e=>set('place',e.target.value)}>{['Academia','Em casa','Ao ar livre','Condomínio'].map(p=><option key={p}>{p}</option>)}</select></label>
    </div>
-   <label className="block font-semibold">Equipamentos disponíveis<Input maxLength={300} value={a.equipment} onChange={e=>set('equipment',e.target.value)} placeholder="Ex.: halteres de 5 kg, elástico, colchonete"/></label>
+   <EquipmentPicker value={a.equipment} onChange={v=>set('equipment',v)}/>
   </>:<div className="grid gap-3 sm:grid-cols-3">
    <label className="font-semibold">Refeições por dia<Input type="number" min={3} max={8} value={a.meals_per_day} onChange={e=>set('meals_per_day',Number(e.target.value))}/></label>
    <label className="font-semibold sm:col-span-2">Alimentos a evitar<Input maxLength={300} value={a.avoid_foods} onChange={e=>set('avoid_foods',e.target.value)} placeholder="Ex.: leite, amendoim"/></label>
@@ -74,4 +74,22 @@ export default function AiRoutine({owner,role,links,initialStudent,onOpenPlans}:
   <Button type="submit" disabled={busy}><Sparkles aria-hidden="true" className="mr-2 h-4 w-4"/>{busy?'Montando… pode levar até 1 minuto':'Gerar com IA'}</Button>
   </>}
  </form>
+}
+
+// Opções prontas de equipamento (várias ao mesmo tempo) + campo livre. Vai para a IA como um texto só.
+export const EQUIPMENT_OPTIONS=['Academia convencional (completa)','Academia básica / de condomínio','Peso do corpo (sem equipamento)','Halteres','Elásticos / faixas','Kettlebell','Barra fixa','Colchonete','Corda de pular','Bola suíça','Step / banco','TRX / fita de suspensão']
+export function splitEquipment(value:string){
+ const parts=value.split(';').map(s=>s.trim()).filter(Boolean)
+ return {picked:parts.filter(p=>EQUIPMENT_OPTIONS.includes(p)),other:parts.filter(p=>!EQUIPMENT_OPTIONS.includes(p)).join('; ')}
+}
+export function joinEquipment(picked:string[],other:string){return [...picked,other.trim()].filter(Boolean).join('; ').slice(0,300)}
+function EquipmentPicker({value,onChange}:{value:string,onChange:(v:string)=>void}){
+ const {picked}=splitEquipment(value)
+ const [other,setOther]=useState(()=>splitEquipment(value).other) // texto local: mantém espaços enquanto digita
+ const toggle=(o:string)=>onChange(joinEquipment(picked.includes(o)?picked.filter(x=>x!==o):EQUIPMENT_OPTIONS.filter(x=>x===o||picked.includes(x)),other))
+ return <fieldset><legend className="font-semibold">Equipamentos disponíveis <span className="font-normal text-[#626274]">(marque quantos quiser)</span></legend>
+  <div className="mt-1 flex flex-wrap gap-2">{EQUIPMENT_OPTIONS.map(o=>{const on=picked.includes(o);return <button key={o} type="button" aria-pressed={on} onClick={()=>toggle(o)}
+   className={'min-h-11 rounded-[8px_16px_8px_16px] border px-3 text-sm font-semibold '+(on?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white text-[#33325a]')}>{o}</button>})}</div>
+  <label className="mt-2 block text-sm font-semibold">Outro equipamento ou detalhe<Input maxLength={200} value={other} onChange={e=>{setOther(e.target.value);onChange(joinEquipment(picked,e.target.value))}} placeholder="Ex.: halteres de 5 kg, esteira, piscina"/></label>
+ </fieldset>
 }
