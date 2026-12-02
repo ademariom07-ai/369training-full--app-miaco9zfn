@@ -23,6 +23,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
 
 ## Pendências do proprietário
 - Vídeo da Ísis: versão com foto em movimento e legendas publicada (site/assets/brand/isis-369.mp4); trocar por versão com voz quando houver; confirmar direito de uso da imagem da modelo da apresentação GRAZ.
+- CRM: rodar SQL 53 (sem função para republicar).
 - Planos e cotas: rodar SQL 51 e republicar routine-ai, Isis e pagamentos; conferir valores em Admin › Planos e cotas.
 - Pagamentos: rodar SQL 50, criar a aplicação no Mercado Pago Developers, secrets MP_CLIENT_ID/MP_CLIENT_SECRET, publicar a função "pagamentos" (Verify JWT desligado) e testar com valor baixo. Estorno ainda manual pelo painel do Mercado Pago.
 - Supabase: 20 aplicado; 21 (teste da Ísis) opcional.

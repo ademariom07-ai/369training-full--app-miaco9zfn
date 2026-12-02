@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,Crown,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {BookOpen,Bot,Contact,Crown,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 import {IsisIntro} from '@/components/Brand369'
@@ -37,6 +37,7 @@ const menus:Record<RoleKind,RoleView[]>={
   perfil],
  parceiro:[inicio,
   {id:'alunos',label:'Meus alunos',icon:Users,summary:'Pedidos de vínculo e alunos ativos.'},
+  {id:'crm',label:'CRM — contatos',icon:Contact,summary:'Funil dos seus alunos e interessados, listas inteligentes (sumidos, retornos, aniversariantes, vencimentos), WhatsApp e lembretes.'},
   {id:'agenda',label:'Minha agenda',icon:CalendarDays,summary:'Horários disponíveis, regras e reservas.'},
   {id:'isis',label:'Ísis — assistente',icon:Bot,summary:'Peça em uma frase: a Ísis monta e ajusta os treinos dos seus alunos usando os registros deles, e envia quando você confirmar.'},
   {id:'treinos',label:'Treinos e dietas',icon:Dumbbell,summary:'Monte treinos por dia da semana ou dietas por refeição e acompanhe o que o aluno fez.'},
@@ -69,6 +70,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'servicos',label:'Serviços recebidos',icon:Inbox,summary:'Eventos de serviços que chegaram à plataforma.'},
   {id:'videos',label:'Vídeos — piloto',icon:Film,summary:'Biblioteca de vídeos em teste.'},
   {id:'esg',label:'Projetos ESG',icon:Leaf,summary:'Analise os projetos enviados.'},
+  {id:'crm-admin',label:'CRM da plataforma',icon:Contact,summary:'Alunos e parceiros: planos, teste acabando, sumidos, sem plano, anotações e retornos.'},
   {id:'planos-admin',label:'Planos e cotas',icon:Crown,summary:'Valores dos planos, cotas de IA, período de teste, cortesias e pedidos.'},
   {id:'financeiro',label:'Financeiro',icon:Wallet,summary:'Reservas, cashback (rascunho) e carteira.'},
   {id:'termos-admin',label:'Termos e LGPD',icon:Scale,summary:'Termos de Uso, Política de Privacidade, aceite único e o agente jurídico que acompanha as leis.'},

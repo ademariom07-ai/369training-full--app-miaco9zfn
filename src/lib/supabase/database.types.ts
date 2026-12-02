@@ -850,6 +850,13 @@ export type Database = {
       admin_set_plan_settings: { Args: { p_trial_days: number; p_trial_tier_aluno: string; p_trial_tier_parceiro: string; p_credit_cents: number }; Returns: undefined }
       admin_grant: { Args: { p_email: string; p_tier: string | null; p_days: number | null; p_credits: number | null }; Returns: string }
       admin_list_orders: { Args: Record<string, never>; Returns: { id: string; user_name: string; kind: string; tier: string | null; period: string | null; credits: number | null; amount_cents: number; provider: string; status: string; created_at: string; ends_at: string | null }[] }
+      crm_list: { Args: { p_list: string; p_query: string | null }; Returns: { id: string; student_id: string | null; name: string; phone: string | null; email: string | null; status: string; origin: string; tags: string[]; fields: Json; notes: string; birthday: string | null; due_day: number | null; next_followup_at: string | null; followup_note: string; last_contact_at: string | null; last_activity: string | null; last_assessment: string | null; next_appointment: string | null; linked: boolean; lists: string[]; created_at: string }[] }
+      crm_save: { Args: { p_id: string | null; p_name: string; p_phone: string; p_email: string; p_status: string; p_tags: string[]; p_fields: Json; p_notes: string; p_birthday: string | null; p_due_day: number | null; p_next_followup_at: string | null; p_followup_note: string }; Returns: string }
+      crm_delete: { Args: { p_id: string }; Returns: undefined }
+      crm_log: { Args: { p_id: string; p_kind: string; p_note: string }; Returns: undefined }
+      crm_events: { Args: { p_id: string }; Returns: { id: string; kind: string; note: string; created_at: string }[] }
+      admin_crm_list: { Args: { p_segment: string; p_query: string | null }; Returns: { user_id: string; name: string; email: string | null; phone: string | null; role: string; approved: boolean; tier: string; source: string; trial_ends_at: string | null; valid_until: string | null; created_at: string; last_sign_in_at: string | null; active_links: number; status: string; tags: string[]; notes: string; next_followup_at: string | null }[] }
+      admin_crm_save: { Args: { p_user: string; p_status: string; p_tags: string[]; p_notes: string; p_next_followup_at: string | null }; Returns: undefined }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }

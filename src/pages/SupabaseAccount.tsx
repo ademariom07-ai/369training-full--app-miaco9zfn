@@ -44,6 +44,8 @@ const PushSettings=lazy(()=>import('@/components/PushSettings'))
 const DeleteMyAccount=lazy(()=>import('@/components/DeleteMyAccount'))
 const Radar=lazy(()=>import('@/components/Radar'))
 const ProAgenda=lazy(()=>import('@/components/Agenda'))
+const ProCrm=lazy(()=>import('@/components/Crm'))
+const AdminCrm=lazy(()=>import('@/components/Crm').then(m=>({default:m.AdminCrm})))
 const MyPlanView=lazy(()=>import('@/components/Plans'))
 const AdminPlans=lazy(()=>import('@/components/Plans').then(m=>({default:m.AdminPlans})))
 const PlanGate=lazy(()=>import('@/components/Plans').then(m=>({default:m.PlanGate})))
@@ -156,6 +158,8 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    esg:()=>panel(<EsgProjects key={'esg'+profile.id} account={profile} disabled={busy} onSubmit={input=>controller.current!.submitEsg(input)} onReview={(row,decision,reason)=>controller.current!.reviewEsg(row,decision,reason)}/>),
    carteira:()=>kind==='aluno'||kind==='parceiro'?panel(<PlanGate key={'pgc'+profile.id} feature="carteira" onUpgrade={()=>openView('plano')}>{wallet}</PlanGate>):panel(wallet),
    plano:()=>panel(<MyPlanView key={'plan'+profile.id} owner={profile.id}/>),
+   crm:()=>panel(<PlanGate key={'pgcrm'+profile.id} feature="crm" onUpgrade={()=>openView('plano')}><ProCrm key={'crm'+profile.id} owner={profile.id} specialty={specialty} onChat={startChat}/></PlanGate>),
+   'crm-admin':()=>panel(<AdminCrm key={'crma'+profile.id} owner={profile.id}/>),
    'planos-admin':()=>panel(<AdminPlans key={'pla'+profile.id} owner={profile.id}/>),
    // Aluno
    profissionais:()=><>{panel(<ProfessionalSearch owner={profile.id} disabled={busy} canRequest={linksReady&&!links.some(row=>row.state!=='revoked')} onRequest={async id=>{await controller.current!.requestLink(id)}} onChat={startChat}/>)}{panel(linksBlock)}</>,
