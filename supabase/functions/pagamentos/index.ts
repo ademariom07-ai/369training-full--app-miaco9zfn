@@ -206,7 +206,7 @@ Deno.serve(async (req) => {
   const user = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data: auth } = jwt ? await user.auth.getUser(jwt) : { data: { user: null } }
   if (!auth.user || auth.user.is_anonymous) return json(401, { message: 'Entre na sua conta.' })
-  let body: { acao?: string; appointment_id?: string; tier?: string; period?: string; quantidade?: number } = {}
+  let body: { acao?: string; appointment_id?: string; tipo?: string; tier?: string; period?: string; quantidade?: number } = {}
   try { body = await req.json() } catch { return json(400, { message: 'Pedido inválido.' }) }
 
   if (body.acao === 'conectar') {
@@ -216,19 +216,26 @@ Deno.serve(async (req) => {
     return json(200, { url: PROVIDERS[DEFAULT_PROVIDER].authUrl(String(state)) })
   }
 
+  // Aluno paga o sinal (tipo "sinal", padrão) ou a aula inteira / o que falta (tipo "aula"). A taxa da 369 sai no split.
   if (body.acao === 'pagar') {
     if (!uuid.test(String(body.appointment_id))) return json(400, { message: 'Agendamento inválido.' })
-    const { data } = await db.rpc('pay_worker_checkout_info', { p_appointment: body.appointment_id, p_student: auth.user.id })
+    const full = body.tipo === 'aula'
+    const { data } = full
+      ? await db.rpc('pay_worker_full_info', { p_appointment: body.appointment_id, p_student: auth.user.id })
+      : await db.rpc('pay_worker_checkout_info', { p_appointment: body.appointment_id, p_student: auth.user.id })
     const info = Array.isArray(data) ? data[0] : null
-    if (!info) return json(409, { message: 'Este agendamento não tem sinal a pagar.' })
-    if (!info.provider) return json(409, { message: 'Este profissional ainda não recebe online. Combine o sinal pelo chat.' })
+    if (!info) return json(409, { message: full ? 'Esta aula não tem valor a pagar online.' : 'Este agendamento não tem sinal a pagar.' })
+    if (!info.provider) return json(409, { message: 'Este profissional ainda não recebe online. Combine o pagamento pelo chat.' })
     const t = await tokenOf(info.professional_id)
-    if (!t) return json(409, { message: 'Este profissional ainda não recebe online. Combine o sinal pelo chat.' })
+    if (!t) return json(409, { message: 'Este profissional ainda não recebe online. Combine o pagamento pelo chat.' })
+    const amount = Number(full ? info.amount_cents : info.deposit_cents)
+    const fee = Math.max(0, Math.min(Number(info.fee_cents) || 0, amount - 1))
     try {
       const when = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(info.starts_at))
-      const c = await t.provider.createCheckout(t.token, { appointment_id: body.appointment_id!, title: `Sinal — ${info.service_name}`, description: `${info.service_name} com ${info.professional_name || 'profissional'} em ${when} (369 WELLNESS)`,
-        amount_cents: info.deposit_cents, fee_cents: Math.min(info.fee_cents, info.deposit_cents - 1), payer_email: info.student_email, pro_id: info.professional_id })
-      await db.rpc('pay_worker_save_checkout', { p_appointment: body.appointment_id, p_provider: t.provider.name, p_amount: info.deposit_cents, p_fee: info.fee_cents, p_checkout_id: c.id, p_url: c.url })
+      const c = await t.provider.createCheckout(t.token, { appointment_id: body.appointment_id!, title: `${full ? 'Aula' : 'Sinal'} — ${info.service_name}`,
+        description: `${info.service_name} com ${info.professional_name || 'profissional'} em ${when} (369 WELLNESS)`,
+        amount_cents: amount, fee_cents: fee, payer_email: info.student_email, pro_id: info.professional_id })
+      await db.rpc('pay_worker_save_checkout', { p_appointment: body.appointment_id, p_provider: t.provider.name, p_amount: amount, p_fee: fee, p_checkout_id: c.id, p_url: c.url, p_kind: full ? 'aula' : 'sinal' })
       return json(200, { url: c.url })
     } catch (err) {
       console.error('pagamentos checkout', (err as Error).message)

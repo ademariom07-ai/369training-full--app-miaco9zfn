@@ -39,43 +39,67 @@ begin
     perform set_config('request.jwt.claims', json_build_object('sub', a3, 'role','authenticated','is_anonymous',false)::text, true);
     if public.claim_referral(code) then raise exception 'old account claimed'; end if; checks := checks + 1;
     reset role;
-    -- Paula: 1 serviço (só a aula avaliada) × (2/9 + 1) + nota 5 + meses.
+    -- Fórmula GAISER: plano × serviços × max(1, indicações) + nota (5 sem avaliação) + meses de casa + 1.
     select * into r from wellness_private.points_of(p1, m);
-    if r.services <> 1 or r.referrals <> 2 or r.rating <> 5 or r.months < 3 or abs(r.points - round(1 * 1 * (2 / 9.0 + 1) + 5 + r.months, 2)) > 0.01 then raise exception 'p1 %', r; end if; checks := checks + 1;
+    if r.services <> 1 or r.referrals <> 2 or r.rating <> 5 or r.months <> 4 or r.points <> 1 * 1 * 2 + 5 + 4 then raise exception 'p1 %', r; end if; checks := checks + 1;
     select * into r from wellness_private.points_of(p2, m);
-    if r.tier <> 'pro_parceiro' or r.services <> 150 or r.points <> 2 * 150 + r.months then raise exception 'p2 %', r; end if; checks := checks + 1;
+    if r.tier <> 'pro_parceiro' or r.services <> 150 or r.rating <> 5 or r.points <> 2 * 150 + 5 + r.months then raise exception 'p2 %', r; end if; checks := checks + 1;
     select * into r from wellness_private.points_of(a1, m);
-    if r.tier <> 'basico' or r.services <> 2 or r.points <> 1 * 2 + r.months then raise exception 'a1 %', r; end if; checks := checks + 1;
+    if r.tier <> 'basico' or r.services <> 2 or r.points <> 1 * 2 + 5 + r.months then raise exception 'a1 %', r; end if; checks := checks + 1;
     select * into r from wellness_private.points_of(a2, m);
-    if r.tier <> 'pro' or r.services <> 20 or r.points <> 2 * 20 + r.months then raise exception 'a2 %', r; end if; checks := checks + 1;
-    select * into r from wellness_private.points_of(a3, m);
-    if r.tier <> 'gratis' or r.points <> r.months then raise exception 'a3 %', r; end if; checks := checks + 1;
-    -- Meus pontos e ranking (nome curto).
+    if r.tier <> 'pro' or r.services <> 20 or r.points <> 2 * 20 + 5 + r.months then raise exception 'a2 %', r; end if; checks := checks + 1;
+    select * into r from wellness_private.points_of(n1, m);
+    if r.services <> 0 or r.months <> 1 or r.points <> 6 then raise exception 'novo começa com 6 %', r; end if; checks := checks + 1;
+    -- Teto de indicações: com teto 1, a Paula multiplica por 1.
+    update wellness_private.app_settings set value = '1' where key = 'pontos_teto_indicacoes';
+    if (select points from wellness_private.points_of(p1, m)) <> 1 + 5 + 4 then raise exception 'teto'; end if; checks := checks + 1;
+    update wellness_private.app_settings set value = '0' where key = 'pontos_teto_indicacoes';
+    -- Divisão do exemplo GAISER: R$ 10.000, 100 pessoas → 1º R$ 727,27, 20º R$ 72,73, 21º R$ 45,45, 100º R$ 4,55; total exato.
+    if (select sum(cents) from wellness_private.cashback_split(1000000, 100)) <> 1000000
+     or (select cents from wellness_private.cashback_split(1000000, 100) where place = 1) not between 72720 and 72735
+     or (select cents from wellness_private.cashback_split(1000000, 100) where place = 20) <> 7273
+     or (select cents from wellness_private.cashback_split(1000000, 100) where place = 21) <> 4545
+     or (select cents from wellness_private.cashback_split(1000000, 100) where place = 100) <> 455
+     or (select count(*) from wellness_private.cashback_split(1000000, 100) where grp = 'topo') <> 20
+     or (select cents from wellness_private.cashback_split(500, 1)) <> 500 then raise exception 'split'; end if; checks := checks + 1;
+    -- Meus pontos e ranking único (nome curto). Receita do mês: R$ 20 da Bia; 10% = R$ 2,00 de cashback estimado; 7 pessoas: 1 no topo (R$ 1,60), 6 no resto (R$ 0,40).
     set local role authenticated;
     perform set_config('request.jwt.claims', json_build_object('sub', a2, 'role','authenticated','is_anonymous',false)::text, true);
     select * into r from public.my_points() where not closed;
-    if r.place <> 1 or r.audience <> 'aluno' or r.participants < 3 then raise exception 'my points %', r; end if; checks := checks + 1;
-    select * into r from public.points_ranking('aluno', null) limit 1;
-    if not r.me or r.name <> 'Bia S.' or r.place <> 1 then raise exception 'ranking %', r; end if; checks := checks + 1;
-    begin perform public.admin_points('aluno', null); raise exception 'student admin';
+    if r.place <> 2 or r.audience <> 'aluno' or r.participants <> 7 or r.cashback_status <> 'estimado' or r.grp <> 'rede' or r.cashback_cents <> 12 then raise exception 'my points %', r; end if; checks := checks + 1;
+    select * into r from public.points_ranking(null) limit 1;
+    if r.me or r.name <> 'Rui F.' or r.place <> 1 or r.cashback_cents <> 160 then raise exception 'ranking %', r; end if; checks := checks + 1;
+    if (select sum(cashback_cents) from public.points_ranking(null)) <> 200 then raise exception 'ranking total'; end if; checks := checks + 1;
+    begin perform public.admin_points(null); raise exception 'student admin';
+    exception when insufficient_privilege then checks := checks + 1; end;
+    begin perform public.admin_set_cashback_total(m, 1); raise exception 'student total';
     exception when insufficient_privilege then checks := checks + 1; end;
     begin perform 1 from public.points_history; raise exception 'table open';
     exception when insufficient_privilege then checks := checks + 1; end;
-    -- Admin vê os componentes e fecha meses passados (uma vez só).
+    -- Admin vê a rede inteira, fecha meses passados (uma vez só), ajusta o total e confirma.
     perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
-    select * into r from public.admin_points('parceiro', null) limit 1;
-    if r.user_id <> p2 or r.place <> 1 or r.name <> 'Rui Fixo' then raise exception 'admin %', r; end if; checks := checks + 1;
+    select * into r from public.admin_points(null) limit 1;
+    if r.user_id <> p2 or r.place <> 1 or r.name <> 'Rui Fixo' or r.audience <> 'parceiro' then raise exception 'admin %', r; end if; checks := checks + 1;
     begin perform public.admin_close_points(m); raise exception 'close current';
     exception when invalid_parameter_value then checks := checks + 1; end;
     n := public.admin_close_points((m - interval '1 month')::date);
-    if n < 7 or public.admin_close_points((m - interval '1 month')::date) <> 0 then raise exception 'close %', n; end if; checks := checks + 1;
-    -- No mês passado ninguém tinha serviço; o Rui (Pro Parceiro) segue com os 150 fixos e fica em 1º.
-    if (select place from public.points_ranking('parceiro', (m - interval '1 month')::date) where name = 'Rui F.') <> 1 then raise exception 'history rank'; end if; checks := checks + 1;
+    if n <> 7 or public.admin_close_points((m - interval '1 month')::date) <> 0 then raise exception 'close %', n; end if; checks := checks + 1;
+    select * into r from public.admin_cashback_months() limit 1;
+    if r.month <> (m - interval '1 month')::date or r.status <> 'previa' or r.total_cents <> 0 or r.people <> 7 then raise exception 'months %', r; end if; checks := checks + 1;
+    perform public.admin_set_cashback_total((m - interval '1 month')::date, 100000);
+    if (select sum(cashback_cents) from public.admin_points((m - interval '1 month')::date)) <> 100000
+     or (select user_id from public.admin_points((m - interval '1 month')::date) where place = 1) <> p2 then raise exception 'total'; end if; checks := checks + 1;
+    if public.admin_confirm_cashback((m - interval '1 month')::date) < 1 then raise exception 'confirm'; end if;
+    begin perform public.admin_set_cashback_total((m - interval '1 month')::date, 5); raise exception 'changed after confirm';
+    exception when invalid_parameter_value then checks := checks + 1; end;
+    begin perform public.admin_recalculate_points((m - interval '1 month')::date); raise exception 'recalc confirmed';
+    exception when invalid_parameter_value then checks := checks + 1; end;
     perform set_config('request.jwt.claims', json_build_object('sub', p2, 'role','authenticated','is_anonymous',false)::text, true);
-    if (select count(*) from public.my_points() where closed and place = 1) <> 1 then raise exception 'my history'; end if; checks := checks + 1;
+    select * into r from public.my_points() where closed;
+    if r.place <> 1 or r.cashback_status <> 'confirmado' or r.cashback_cents < 10000 then raise exception 'my history %', r; end if; checks := checks + 1;
     reset role;
-    if checks <> 18 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '18 points checks passed; rolling back fixtures';
+    if checks <> 25 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '25 points checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

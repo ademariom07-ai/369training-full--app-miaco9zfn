@@ -51,14 +51,33 @@ begin
     -- Repetir o mesmo aviso não duplica.
     perform public.pay_worker_result(ap, 'mercadopago', 'pay-1', 'pago', 7500);
     if (select count(*) from public.payments where provider_payment_id = 'pay-1') <> 1 then raise exception 'dup'; end if; checks := checks + 1;
+    -- Aula inteira: paga o que falta (R$ 150 − R$ 76 já pagos); taxa em % sobre o restante.
+    select * into r from public.pay_worker_full_info(ap, a1);
+    if r.amount_cents <> 7400 or r.fee_cents <> 740 or r.provider <> 'mercadopago' then raise exception 'full info %', r; end if; checks := checks + 1;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role','authenticated','is_anonymous',false)::text, true);
+    select * into r from public.my_payment_options() where appointment_id = ap;
+    if not r.can_pay_full or r.full_cents <> 7400 or r.paid_cents <> 7600 or not r.paid then raise exception 'options %', r; end if; checks := checks + 1;
+    begin perform public.my_payment_statement(null); raise exception 'student statement';
+    exception when insufficient_privilege then checks := checks + 1; end;
+    reset role;
+    perform public.pay_worker_save_checkout(ap, 'mercadopago', 7400, 740, 'pref-2', 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-2', 'aula');
+    perform public.pay_worker_result(ap, 'mercadopago', 'pay-2', 'pago', 7400);
+    if (select kind from public.payments where provider_payment_id = 'pay-2') <> 'aula' or exists (select 1 from public.pay_worker_full_info(ap, a1)) then raise exception 'full paid'; end if; checks := checks + 1;
+    -- Extrato do parceiro: pago, taxa e líquido (o aviso pay-1 chegou sem checkout salvo, então sem taxa registrada).
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    select count(*)::int as n, sum(amount_cents) as paid, sum(net_cents) as net into r from public.my_payment_statement(null);
+    if r.n <> 3 or r.paid <> 15000 or r.net <> 15000 - 750 - 740 then raise exception 'statement %', r; end if; checks := checks + 1;
+    reset role;
     -- Desconectar apaga as chaves.
     set local role authenticated;
     perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
     perform public.disconnect_payment_account();
     reset role;
     if exists (select 1 from public.pay_worker_secret(pro)) then raise exception 'secret kept'; end if; checks := checks + 1;
-    if checks <> 15 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '15 payment checks passed; rolling back fixtures';
+    if checks <> 20 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '20 payment checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

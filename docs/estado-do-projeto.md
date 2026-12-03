@@ -26,7 +26,10 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
 - CRM: SQL 53 aplicado e testado. Ísis no CRM publicada e testada (mensagem editável e envio no chat do app).
 - Ísis do aluno (passo 4): SQL 54 e função "isis-aluno" aplicados e testados.
 - Conferência de 15/12/2026 (scripts/qa/conferir-migracoes.sql): todas as 56 migrações e os 7 agendamentos presentes no banco. Rodar de novo depois de aplicar migrações novas.
-- Pontos e ranking (passo 5): SQL 55 aplicado e testado (a migração de avaliações, que faltava, foi aplicada; o SQL 56 não foi necessário). Depois: definir o cashback por posição e automatizar o bônus de usos de IA por engajamento (hoje manual, pela cortesia do admin).
+- Pontos e ranking (passo 5): SQL 55 aplicado e testado (a migração de avaliações, que faltava, foi aplicada; o SQL 56 não foi necessário). Carteira antiga escondida (SQL 57, aplicado).
+- Cashback no modelo 369GAISER (SQL 58, aguardando aplicação): ranking único, cashback = % da receita da 369 dividido por posição (topo 20% leva 80%, linha reta com razão 10). "Meu cashback" dentro de Pontos e ranking; admin ajusta regras, valor do mês e confirma. O pagamento do cashback às pessoas (Pix) ainda é feito por fora.
+- Aula inteira online (SQL 59 + nova versão da função pagamentos, aguardando): o aluno paga a aula ou o restante; a taxa da 369 sai no split; o parceiro vê o extrato (pago, taxa, líquido) em Agenda › Regras.
+- Depois: automatizar o bônus de usos de IA por engajamento (hoje manual, pela cortesia do admin).
 - Planos e cotas: rodar SQL 51 e republicar routine-ai, Isis e pagamentos; conferir valores em Admin › Planos e cotas.
 - Pagamentos: rodar SQL 50, criar a aplicação no Mercado Pago Developers, secrets MP_CLIENT_ID/MP_CLIENT_SECRET, publicar a função "pagamentos" (Verify JWT desligado) e testar com valor baixo. Estorno ainda manual pelo painel do Mercado Pago.
 - Supabase: 20 aplicado; 21 (teste da Ísis) opcional.

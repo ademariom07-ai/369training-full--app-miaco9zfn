@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react'
 import {CalendarCheck,CalendarDays,ChevronLeft,ChevronRight,Clock,Settings2,Tag} from 'lucide-react'
 import {Button} from '@/components/ui/button'
-import {adminPaymentSettings,adminSetPaymentFee,connectPayments,disconnectPayments,myPaymentAccount,myPaymentOptions,payDeposit,providerLabels,takeReturnFlag,type PaymentAccount,type PaymentOption} from '@/lib/supabase/payments'
+import {adminPaymentSettings,adminSetPaymentFee,connectPayments,disconnectPayments,myPaymentAccount,myPaymentOptions,myPaymentStatement,payClass,payDeposit,providerLabels,takeReturnFlag,type PaymentAccount,type PaymentOption,type StatementRow} from '@/lib/supabase/payments'
 import {Input} from '@/components/ui/input'
 import {ALL_HOURS,addDays,bookAppointment,bookableServices,bookableSlots,busyHours,cancelMyAppointment,dayLabel,depositOf,hourLabel,lateCancel,listMyServices,modeLabels,money,myAgendaSettings,
  myAppointments,parseMoney,proAgendaDays,proAppointments,proBook,proSetAppointment,saveAgendaDay,saveAgendaSettings,saveService,spDay,spToday,statusLabels,timeLabel,
@@ -57,15 +57,40 @@ function OnlinePayments({flag}:{flag:string|null}){
  const on=acc?.status==='conectado'
  async function connect(){setBusy(true);setError('');try{await connectPayments()}catch(err){setError(errorText(err,'Não foi possível iniciar a conexão.'));setBusy(false)}}
  async function disconnect(){if(!window.confirm('Desconectar? Os alunos voltam a combinar o sinal com você por fora.'))return;setBusy(true);try{await disconnectPayments();load()}catch(err){setError(errorText(err,'Não foi possível desconectar.'))}finally{setBusy(false)}}
- return <section className={card+' space-y-2'+(on?' border-[#a5ce41]':'')} aria-label="Receber o sinal online">
-  <h3 className="font-extrabold">Receber o sinal online</h3>
+ return <section className={card+' space-y-2'+(on?' border-[#a5ce41]':'')} aria-label="Receber online">
+  <h3 className="font-extrabold">Receber online (sinal ou aula inteira)</h3>
   {flag==='ok'&&<p role="status" className="rounded-md bg-[#f4f9e8] p-2 text-sm font-semibold">Conta conectada! Agora o aluno paga o sinal pelo app e o horário confirma sozinho.</p>}
   {flag==='erro'&&<p role="alert" className="rounded-md bg-amber-50 p-2 text-sm">A conexão não foi concluída. Tente de novo.</p>}
-  {on?<><p className="text-sm">✓ Conectado ao <b>{providerLabels[acc!.provider||'']||acc!.provider}</b>. O aluno paga o sinal por Pix ou cartão e o dinheiro cai <b>direto na sua conta</b>. O agendamento confirma sozinho quando o pagamento é aprovado.{acc!.fee_percent>0&&` Taxa da 369 sobre o sinal: ${acc!.fee_percent}% (além da tarifa do ${providerLabels[acc!.provider||'']||'provedor'}).`}</p>
+  {on?<><p className="text-sm">✓ Conectado ao <b>{providerLabels[acc!.provider||'']||acc!.provider}</b>. O aluno paga o sinal ou a aula inteira por Pix ou cartão e o dinheiro cai <b>direto na sua conta</b>, já sem a taxa por serviço do seu plano (cobrada uma vez por aula). O agendamento confirma sozinho quando o pagamento é aprovado. Veja tudo no extrato abaixo.</p>
     <Button type="button" variant="outline" disabled={busy} onClick={()=>void disconnect()}>Desconectar</Button></>
-   :<><p className="text-sm">Conecte sua conta do <b>Mercado Pago</b> para o aluno pagar o sinal pelo app (Pix ou cartão). O dinheiro cai direto na sua conta e o horário confirma sozinho. Sem conectar, continua como hoje: o sinal é combinado por fora e você confirma à mão.</p>
+   :<><p className="text-sm">Conecte sua conta do <b>Mercado Pago</b> para o aluno pagar o sinal ou a aula inteira pelo app (Pix ou cartão). O dinheiro cai direto na sua conta, já sem a taxa da 369, e o horário confirma sozinho. Sem conectar, continua como hoje: o sinal é combinado por fora e você confirma à mão.</p>
     <Button type="button" disabled={busy} onClick={()=>void connect()}>{busy?'Abrindo…':'Conectar Mercado Pago'}</Button></>}
   {error&&<p role="alert" className="text-sm">{error}</p>}
+ </section>
+}
+
+const monthIso=(back:number)=>{const d=new Date();const m=new Date(d.getFullYear(),d.getMonth()-back,1);return `${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,'0')}-01`}
+const monthName=(iso:string)=>{const [y,m]=iso.split('-');return `${['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][Number(m)-1]}/${y}`}
+// Extrato do parceiro: o que o aluno pagou, a taxa da 369 e o que caiu na conta.
+export function Statement(){
+ const months=[0,1,2,3,4,5].map(monthIso)
+ const [month,setMonth]=useState(months[0]),[rows,setRows]=useState<StatementRow[]|null>(null),[error,setError]=useState('')
+ useEffect(()=>{let live=true;setRows(null);setError('');myPaymentStatement(month).then(r=>{if(live)setRows(r)}).catch(err=>{if(live){setRows([]);setError(errorText(err,'Não foi possível carregar o extrato.'))}});return()=>{live=false}},[month])
+ const ok=(rows||[]).filter(r=>r.status==='pago'),sum=(k:'amount_cents'|'fee_cents'|'net_cents')=>ok.reduce((t,r)=>t+r[k],0)
+ return <section className={card+' space-y-2'} aria-label="Extrato">
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-extrabold">Extrato dos pagamentos online</h3>
+   <select aria-label="Mês do extrato" className="rounded-md border p-1 text-sm" value={month} onChange={e=>setMonth(e.target.value)}>{months.map(m=><option key={m} value={m}>{monthName(m)}</option>)}</select></div>
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+  {!rows&&!error&&<p role="status">Carregando…</p>}
+  {rows&&<><dl className="grid grid-cols-3 gap-2 text-sm">
+    <div className="rounded-lg bg-slate-50 p-2"><dt className="text-[#626274]">Alunos pagaram</dt><dd className="font-bold">{money(sum('amount_cents'))}</dd></div>
+    <div className="rounded-lg bg-slate-50 p-2"><dt className="text-[#626274]">Taxa 369</dt><dd className="font-bold">− {money(sum('fee_cents'))}</dd></div>
+    <div className="rounded-lg bg-[#f4f9e8] p-2"><dt className="text-[#626274]">Você recebeu</dt><dd className="font-extrabold">{money(sum('net_cents'))}</dd></div></dl>
+   {rows.length?<div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm"><thead><tr className="text-left text-[#626274]"><th className="py-1">Data</th><th>Aluno</th><th>Serviço</th><th>Pago</th><th>Taxa 369</th><th>Líquido</th></tr></thead>
+    <tbody>{rows.map(r=><tr key={r.payment_id} className={'border-t'+(r.status!=='pago'?' line-through opacity-60':'')}><td className="py-1">{new Date(r.paid_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit'})}</td>
+     <td>{r.student_name}</td><td>{r.service_name} · {r.kind==='aula'?'aula':'sinal'}{r.status==='estornado'&&' (estornado)'}</td><td>{money(r.amount_cents)}</td><td>− {money(r.fee_cents)}</td><td className="font-bold">{money(r.net_cents)}</td></tr>)}</tbody></table></div>
+    :<p className="text-sm">Nenhum pagamento online neste mês.</p>}
+   <p className="text-xs text-[#626274]">A tarifa do Mercado Pago (Pix ou cartão) é descontada por ele e aparece na sua conta do Mercado Pago.</p></>}
  </section>
 }
 
@@ -182,7 +207,7 @@ export default function ProAgenda({owner,students}:{owner:string,students:Studen
   <h2 className="text-xl font-bold">Minha agenda</h2>
   <Upcoming key={'up'+v}/>
   <div className="flex flex-wrap gap-2" role="tablist">{tabs.map(([id,label,Icon])=><Button key={id} type="button" role="tab" aria-selected={tab===id} variant={tab===id?'default':'outline'} onClick={()=>setTab(id)}><Icon aria-hidden="true" className="mr-1 h-4 w-4"/>{label}</Button>)}</div>
-  {tab==='agenda'?<DayPlanner key={'dp'+v} students={students.filter(s=>s.state==='active')}/>:tab==='servicos'?<Services onChanged={()=>setV(n=>n+1)}/>:<div className="space-y-3"><OnlinePayments flag={flag}/><Rules/></div>}
+  {tab==='agenda'?<DayPlanner key={'dp'+v} students={students.filter(s=>s.state==='active')}/>:tab==='servicos'?<Services onChanged={()=>setV(n=>n+1)}/>:<div className="space-y-3"><OnlinePayments flag={flag}/><Statement/><Rules/></div>}
   <p className="text-xs text-[#626274]">Dica: peça à Ísis, por exemplo, “agenda a Célia quinta às 7h na aula individual” ou “libera sábado das 8h às 12h”.</p>
  </section>
 }
@@ -191,16 +216,16 @@ export default function ProAgenda({owner,students}:{owner:string,students:Studen
 // Na vitrine do profissional: escolher serviço, dia e horário.
 export function BookingPicker({professionalId,professionalName}:{professionalId:string,professionalName:string}){
  const today=spToday(),[services,setServices]=useState<BookableService[]|null>(null),[svc,setSvc]=useState<BookableService|null>(null),[from,setFrom]=useState(today)
- const [slots,setSlots]=useState<{day:string,hours:number[]}[]|null>(null),[pick,setPick]=useState<{day:string,hour:number}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<{id:string,status:string,deposit:number,online:boolean}|null>(null)
+ const [slots,setSlots]=useState<{day:string,hours:number[]}[]|null>(null),[pick,setPick]=useState<{day:string,hour:number}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<{id:string,status:string,deposit:number,online:boolean,full:number}|null>(null)
  useEffect(()=>{bookableServices(professionalId).then(setServices).catch(()=>setServices([]))},[professionalId])
  useEffect(()=>{if(!svc)return;setSlots(null);setPick(null);bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(err=>{setSlots([]);setError(errorText(err,'Não foi possível carregar os horários.'))})},[svc,from,professionalId])
  if(!services||!services.length)return null
  if(!services[0].can_book)return <section className={card+' text-sm'}><h3 className="font-extrabold">Agendar</h3><p>{professionalName} agenda só os próprios alunos. Peça o acompanhamento ou mande uma mensagem.</p></section>
- async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});const opt=r.status==='aguardando_sinal'?(await myPaymentOptions())[r.appointment_id]:undefined;setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents,online:!!opt?.can_pay_online})}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
+ async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});const opt=(await myPaymentOptions())[r.appointment_id];setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents,online:!!opt?.can_pay_online,full:opt?.can_pay_full?opt.full_cents:0})}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
  if(done&&svc)return <section className={card+' space-y-2 border-[#a5ce41]'} role="status"><h3 className="font-extrabold">Agendado! ✓</h3>
   <p>{svc.name} · <span className="capitalize">{dayLabel(pick!.day)}</span> às {hourLabel(pick!.hour)}.</p>
-  {done.status==='aguardando_sinal'?(done.online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. Pague agora por Pix ou cartão: o horário confirma sozinho.</p><PayButton id={done.id} amount={done.deposit}/></div>
-   :<p className="rounded-md bg-amber-50 p-2 text-sm"><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. {svc.payment_info||'O profissional vai informar como pagar pelo chat.'} Assim que ele confirmar, você recebe um aviso.</p>):<p className="text-sm">Já está confirmado. Você recebe um aviso se algo mudar.</p>}
+  {done.status==='aguardando_sinal'?(done.online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. Pague agora por Pix ou cartão: o horário confirma sozinho.</p><PayButton id={done.id} amount={done.deposit}/>{done.full>0&&<PayButton id={done.id} amount={done.full} full outline/>}</div>
+   :<p className="rounded-md bg-amber-50 p-2 text-sm"><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. {svc.payment_info||'O profissional vai informar como pagar pelo chat.'} Assim que ele confirmar, você recebe um aviso.</p>):<div className="space-y-2"><p className="text-sm">Já está confirmado. Você recebe um aviso se algo mudar.</p>{done.full>0&&<PayButton id={done.id} amount={done.full} full outline/>}</div>}
   <p className="text-xs text-[#626274]">Acompanhe em “Minha agenda”. Cancelamento sem perder o sinal até {svc.cancel_hours}h antes.</p></section>
  return <section className={card+' space-y-3'} aria-label="Agendar horário"><h3 className="flex items-center gap-2 font-extrabold"><Clock aria-hidden="true" className="h-5 w-5"/>Agendar um horário</h3>
   <div className="space-y-2">{services.map(s=><button key={s.service_id} type="button" aria-pressed={svc?.service_id===s.service_id} onClick={()=>{setSvc(s);setFrom(today);setError('')}} className={'block w-full rounded-[10px_22px_10px_22px] border p-3 text-left '+(svc?.service_id===s.service_id?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white')}>
@@ -220,10 +245,11 @@ export function BookingPicker({professionalId,professionalName}:{professionalId:
  </section>
 }
 
-function PayButton({id,amount}:{id:string,amount:number}){
+function PayButton({id,amount,full=false,rest=false,outline=false}:{id:string,amount:number,full?:boolean,rest?:boolean,outline?:boolean}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
- async function pay(){setBusy(true);setError('');try{await payDeposit(id)}catch(err){setError(errorText(err,'Não foi possível abrir o pagamento.'));setBusy(false)}}
- return <div className="space-y-1"><Button type="button" disabled={busy} onClick={()=>void pay()}>{busy?'Abrindo o pagamento…':`Pagar sinal de ${money(amount)} (Pix ou cartão)`}</Button>{error&&<p role="alert" className="text-sm">{error}</p>}
+ async function pay(){setBusy(true);setError('');try{await (full?payClass(id):payDeposit(id))}catch(err){setError(errorText(err,'Não foi possível abrir o pagamento.'));setBusy(false)}}
+ const label=full?(rest?`Pagar o restante: ${money(amount)}`:`Pagar a aula inteira: ${money(amount)}`):`Pagar sinal de ${money(amount)}`
+ return <div className="space-y-1"><Button type="button" variant={outline?'outline':'default'} disabled={busy} onClick={()=>void pay()}>{busy?'Abrindo o pagamento…':`${label} (Pix ou cartão)`}</Button>{error&&<p role="alert" className="text-sm">{error}</p>}
   <p className="text-xs text-[#626274]">Você vai para a página segura do Mercado Pago. O valor vai direto para o profissional.</p></div>
 }
 
@@ -241,8 +267,10 @@ export function MyAppointments({owner}:{owner:string}){
  const item=(a:MyAppointment)=><li key={a.appointment_id} className={card+' space-y-1 p-3'+(a.status==='cancelado'?' opacity-60':'')}>
   <p className="flex flex-wrap items-center gap-2"><b className="capitalize">{dayLabel(spDay(a.starts_at))} · {timeLabel(a.starts_at)}</b><Badge status={a.status}/></p>
   <p className="text-sm">{a.service_name} com <b>{a.professional_name}</b> · {modeLabels[a.mode]} · {money(a.price_cents)}</p>
-  {opts[a.appointment_id]?.paid&&<p className="text-sm font-semibold text-[#4d6b14]">✓ Sinal pago</p>}
-  {a.status==='aguardando_sinal'&&!opts[a.appointment_id]?.paid&&(opts[a.appointment_id]?.can_pay_online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Falta o sinal de <b>{money(a.deposit_cents)}</b> para confirmar.</p><PayButton id={a.appointment_id} amount={a.deposit_cents}/></div>
+  {(()=>{const o=opts[a.appointment_id];if(!o)return null;if(o.paid_cents>=a.price_cents&&a.price_cents>0)return <p className="text-sm font-semibold text-[#4d6b14]">✓ Aula paga</p>
+   return <>{o.paid&&<p className="text-sm font-semibold text-[#4d6b14]">✓ Sinal pago ({money(o.paid_cents)})</p>}
+    {o.can_pay_full&&a.status!=='aguardando_sinal'&&<PayButton id={a.appointment_id} amount={o.full_cents} full rest={o.paid_cents>0} outline/>}</>})()}
+  {a.status==='aguardando_sinal'&&!opts[a.appointment_id]?.paid&&(opts[a.appointment_id]?.can_pay_online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Falta o sinal de <b>{money(a.deposit_cents)}</b> para confirmar.</p><PayButton id={a.appointment_id} amount={a.deposit_cents}/>{opts[a.appointment_id]?.can_pay_full&&<PayButton id={a.appointment_id} amount={opts[a.appointment_id].full_cents} full outline/>}</div>
    :<p className="rounded-md bg-amber-50 p-2 text-sm">Falta o sinal de <b>{money(a.deposit_cents)}</b>. {a.payment_info||'Combine o pagamento pelo chat com o profissional.'}</p>)}
   {a.cancel_reason&&<p className="text-sm">Motivo: {a.cancel_reason}</p>}
   {(a.status==='aguardando_sinal'||a.status==='confirmado')&&new Date(a.starts_at).getTime()>now&&<Button type="button" variant="outline" onClick={()=>void cancel(a)}>Cancelar</Button>}</li>
