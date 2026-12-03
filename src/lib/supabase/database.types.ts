@@ -857,6 +857,12 @@ export type Database = {
       crm_events: { Args: { p_id: string }; Returns: { id: string; kind: string; note: string; created_at: string }[] }
       admin_crm_list: { Args: { p_segment: string; p_query: string | null }; Returns: { user_id: string; name: string; email: string | null; phone: string | null; role: string; approved: boolean; tier: string; source: string; trial_ends_at: string | null; valid_until: string | null; created_at: string; last_sign_in_at: string | null; active_links: number; status: string; tags: string[]; notes: string; next_followup_at: string | null }[] }
       admin_crm_save: { Args: { p_user: string; p_status: string; p_tags: string[]; p_notes: string; p_next_followup_at: string | null }; Returns: undefined }
+      my_match_preferences: { Args: Record<string, never>; Returns: { city: string | null; modality: string | null; goal: string | null; shift: string | null; mode: string | null }[] }
+      match_professionals: { Args: { p_city: string | null; p_modality: string | null; p_goal: string | null; p_shift: string | null; p_mode: string | null }; Returns: { professional_id: string; display_name: string; headline: string | null; modalities: string[]; modes: string[]; city: string | null; uf: string | null; score: number; reasons: string[]; rating: number | null; reviews: number; link_state: string | null }[] }
+      save_health_check: { Args: { p_answers: boolean[] }; Returns: undefined }
+      my_health_check: { Args: Record<string, never>; Returns: { status: string; answered_at: string | null }[] }
+      save_weekly_routine: { Args: { p_week: string; p_content: Json }; Returns: string }
+      my_weekly_routines: { Args: Record<string, never>; Returns: { id: string; week_start: string; content: Json; updated_at: string }[] }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }

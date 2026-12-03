@@ -16,8 +16,8 @@ function loadTurns(owner:string):Turn[]{try{const v=JSON.parse(sessionStorage.ge
 function saveTurns(owner:string,turns:Turn[]){try{sessionStorage.setItem(storeKey(owner),JSON.stringify(turns.slice(-30)))}catch{/* sem armazenamento */}}
 
 // Ditado por voz do navegador (Chrome/Android/Edge/Safari), quando existir.
-type Recognition={lang:string,interimResults:boolean,continuous:boolean,start:()=>void,stop:()=>void,onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null,onend:(()=>void)|null,onerror:(()=>void)|null}
-const speechCtor=()=>typeof window==='undefined'?null:((window as unknown as {SpeechRecognition?:new()=>Recognition,webkitSpeechRecognition?:new()=>Recognition}).SpeechRecognition??(window as unknown as {webkitSpeechRecognition?:new()=>Recognition}).webkitSpeechRecognition??null)
+export type Recognition={lang:string,interimResults:boolean,continuous:boolean,start:()=>void,stop:()=>void,onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null,onend:(()=>void)|null,onerror:(()=>void)|null}
+export const speechCtor=()=>typeof window==='undefined'?null:((window as unknown as {SpeechRecognition?:new()=>Recognition,webkitSpeechRecognition?:new()=>Recognition}).SpeechRecognition??(window as unknown as {webkitSpeechRecognition?:new()=>Recognition}).webkitSpeechRecognition??null)
 
 export function IsisAvatar({size=40}:{size?:number}){
  return <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-[10px_20px_10px_20px] bg-[#33325a] font-extrabold text-[#a5ce41]" style={{width:size,height:size,fontSize:size*0.42}}>9</span>

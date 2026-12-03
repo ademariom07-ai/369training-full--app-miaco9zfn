@@ -31,6 +31,7 @@ const StudentRoutines=lazy(()=>import('@/components/Routines').then(m=>({default
 const ProRoutines=lazy(()=>import('@/components/Routines').then(m=>({default:m.ProRoutines})))
 const AiRoutine=lazy(()=>import('@/components/AiRoutine'))
 const Isis=lazy(()=>import('@/components/Isis'))
+const IsisAluno=lazy(()=>import('@/components/IsisAluno'))
 const ContentLibrary=lazy(()=>import('@/components/Contents'))
 const ContentManager=lazy(()=>import('@/components/Contents').then(m=>({default:m.ContentManager})))
 const ContentReview=lazy(()=>import('@/components/Contents').then(m=>({default:m.ContentReview})))
@@ -186,6 +187,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    // Parceiro
    alunos:()=>hubLink?panel(<StudentHub key={'hub'+hubLink.student_id} owner={profile.id} link={hubLink} onBack={()=>setHubStudent(null)} onChat={startChat} onAi={id=>{setAiStudent(id);openView('ia')}} onRevoke={async()=>{await controller.current!.revokeLink(hubLink);setHubStudent(null)}}/>):panel(linksBlock),
    treinos:()=><>{panel(linksReady?<ProRoutines key={'pr'+profile.id} owner={profile.id} links={links} onAi={id=>{setAiStudent(id);openView('ia')}}/>:<p role="status">Carregando…</p>)}{panel(<details><summary className="min-h-11 cursor-pointer py-2 font-bold">Planos em texto (modelo anterior)</summary><div className="mt-3">{training}</div></details>)}</>,
+   'isis-aluno':()=>panel(<IsisAluno key={'isisal'+profile.id} owner={profile.id} canRequest={linksReady&&!links.some(row=>row.state!=='revoked')} onRequest={async id=>{await controller.current!.requestLink(id)}} onChat={startChat} onUpgrade={()=>openView('plano')} onOpenTraining={()=>openView('treino')}/>),
    isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} specialty={specialty} onOpenPlans={()=>openView('treinos')} onChat={startChat}/>:<p role="status">Carregando…</p>),
    cadastro:()=><>{kind==='parceiro'&&<PartnerVerification key={'pv'+profile.id} owner={profile.id} onGoProfile={()=>openView('perfil')}/>}{panel(applications)}</>,
    verificacoes:()=>panel(<AdminVerifications key={'av'+profile.id} owner={profile.id}/>),

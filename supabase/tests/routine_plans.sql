@@ -36,11 +36,11 @@ begin
     select count(*) into n from public.routine_progress(p1); if n <> 1 then raise exception 'log'; end if; checks := checks + 1;
     begin perform public.log_routine_day(p1, 'seg', (now() at time zone 'America/Sao_Paulo')::date + 1, true); raise exception 'future log';
     exception when invalid_parameter_value then checks := checks + 1; end;
-    -- Aluno não cria treino manual nem dieta; cria treino de IA, que vai para revisão (tem personal ativo).
+    -- Aluno não cria treino manual; cria treino de IA, que vai para revisão (tem personal ativo).
     begin perform public.save_routine(null, st, 'treino', 'profissional', 'Meu treino', null, treino); raise exception 'student manual';
     exception when insufficient_privilege then checks := checks + 1; end;
-    begin perform public.save_routine(null, st, 'dieta', 'ia_aluno', 'Minha dieta', null, dieta); raise exception 'student diet';
-    exception when insufficient_privilege then checks := checks + 1; end;
+    -- Dieta da IA: liberada pelo plano (aluno vinculado segue o plano do profissional, aqui o Pro do teste: tem "dieta_ia").
+    if public.save_routine(null, st, 'dieta', 'ia_aluno', 'Minha dieta', null, dieta) is null then raise exception 'student diet'; end if; checks := checks + 1;
     p2 := public.save_routine(null, st, 'treino', 'ia_aluno', 'Treino da IA', null, treino);
     if public.publish_routine(p2) <> 'revisao' then raise exception 'ai not in review'; end if; checks := checks + 1;
     -- Outro personal não vê nada; o personal ativo vê e aprova.

@@ -26,6 +26,7 @@ const carteira:RoleView={id:'carteira',label:'Carteira',icon:Wallet,summary:'Sal
 const menus:Record<RoleKind,RoleView[]>={
  aluno:[inicio,comoFunciona,
   {id:'profissionais',label:'Encontrar profissionais',icon:Users,summary:'Busque por modalidade, perto de você ou online, e veja a vitrine de cada um.'},
+  {id:'isis-aluno',label:'Ísis — sua assistente',icon:Bot,summary:'Encontre o profissional que combina com você e, conforme o plano, peça seu treino por voz, a dieta e a rotina da semana com o Radar.'},
   {id:'treino',label:'Meu treino / dieta',icon:Dumbbell,summary:'Treino da semana e dieta, com vídeos e o que você já fez.'},
   {id:'medidas',label:'Medidas e fotos',icon:Ruler,summary:'Peso, medidas, gordura corporal e fotos de antes e depois, com gráficos.'},
   {id:'conteudos',label:'Conteúdos e e-books',icon:BookOpen,summary:'Aulas, vídeos, dicas, livros e materiais dos profissionais, grátis ou pagos.'},
@@ -106,6 +107,7 @@ export function pickView(profile:Pick<OwnProfile,'role'|'approved'>,wanted:strin
 
 // Explicação curta de cada tela, em linguagem simples (botão "?" no topo).
 const helps:Record<string,string>={
+ 'isis-aluno':'A busca por compatibilidade é grátis: responda cidade, área, objetivo, turno e formato e veja quem combina mais com você, com os motivos. Conversar com a Ísis usa 1 uso de IA do plano por mensagem: treino da semana (também por voz) a partir do Básico, depois do questionário de saúde; dieta a partir dos seus treinos e rotina da semana com o Radar 369 no Pro e no Premium. Se você tem profissional, ele revisa o treino e a dieta antes de valer.',
  inicio:'Aqui você vê o seu próximo passo, os vídeos dos profissionais e os atalhos para tudo.',
  'como-funciona':'Explica os 3 pilares da 369 — foco, disciplina e estratégia — e o caminho para começar.',
  profissionais:'Escolha a modalidade e veja quem atende perto de você ou online. Abra a vitrine, conheça o profissional e toque em "Quero ser acompanhado". Quando ele aceitar, ele monta seus treinos e você vê os horários dele.',
