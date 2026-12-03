@@ -25,7 +25,7 @@ export function ReferralCard(){
  async function copy(){try{await navigator.clipboard.writeText(link);setCopied(true)}catch{setCopied(false)}}
  return <div className={card+' space-y-2'}>
   <p className="font-bold">Indique e suba no ranking</p>
-  <p className="text-sm">Cada pessoa que criar a conta pelo seu link soma nas suas indicações do mês. As indicações multiplicam seus pontos: 2 indicações valem o dobro, 3 o triplo…</p>
+  <p className="text-sm">Cada pessoa que criar a conta pelo seu link soma nas suas indicações do mês. As indicações multiplicam plano × serviços: 0 ou 1 indicação = ×1, 2 indicações = ×2, 3 = ×3…</p>
   <p className="break-all rounded-lg bg-slate-50 p-2 text-sm font-mono">{link}</p>
   <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={()=>void copy()}>{copied?'Link copiado':'Copiar link'}</Button>
    <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-md bg-[#25D366] px-4 text-sm font-bold text-white">Enviar pelo WhatsApp</a></div>
