@@ -22,7 +22,7 @@ const mensagens:RoleView={id:'mensagens',label:'Mensagens',icon:MessageCircle,su
 const comoFunciona:RoleView={id:'como-funciona',label:'Como funciona',icon:Compass,summary:'Os 3 pilares e o passo a passo da 369.'}
 const pontos:RoleView={id:'pontos',label:'Pontos e ranking',icon:Medal,summary:'Seus pontos do mês, sua posição no ranking, seu link de indicação e o histórico.'}
 const plano:RoleView={id:'plano',label:'Meu plano',icon:Crown,summary:'Seu plano, usos de IA do mês, usos extras e troca de plano.'}
-const carteira:RoleView={id:'carteira',label:'Carteira',icon:Wallet,summary:'Saldo e reservas do piloto. Sem pagamentos reais.'}
+// Carteira do piloto escondida do menu em 15/12/2026 (a tela continua no código).
 
 const menus:Record<RoleKind,RoleView[]>={
  aluno:[inicio,comoFunciona,
@@ -34,7 +34,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'desafios',label:'Desafios e água',icon:Trophy,summary:'Aceite desafios, marque seus dias e acompanhe a água que você bebe, com lembretes.'},
   ia,
   {id:'agenda',label:'Minha agenda',icon:CalendarDays,summary:'Suas reservas de horário.'},
-  mensagens,plano,pontos,carteira,esg,
+  mensagens,plano,pontos,esg,
   {id:'parceiro',label:'Seja parceiro',icon:Briefcase,summary:'Cadastre-se como profissional da plataforma.'},
   perfil],
  parceiro:[inicio,
@@ -51,13 +51,13 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'vitrine',label:'Minha vitrine',icon:Store,summary:'Apresentação, formação, modalidades e atendimento que os alunos veem.'},
   {id:'meus-exercicios',label:'Meus exercícios',icon:Library,summary:'Cadastre seus exercícios com explicação e vídeo para usar nos treinos.'},
   {id:'meus-videos',label:'Meus vídeos',icon:Clapperboard,summary:'Envie vídeos para o feed dos alunos da sua região.'},
-  plano,pontos,carteira,esg,
+  plano,pontos,esg,
   {id:'cadastro',label:'Meu cadastro profissional',icon:ClipboardCheck,summary:'Especialidade e situação da aprovação.'},
   comoFunciona,perfil],
  parceiro_pendente:[inicio,
   {id:'cadastro',label:'Meu cadastro profissional',icon:ClipboardCheck,summary:'Acompanhe a análise do seu cadastro.'},
   {id:'agenda',label:'Minhas reservas',icon:CalendarDays,summary:'Reservas feitas com a sua conta.'},
-  mensagens,carteira,esg,comoFunciona,perfil],
+  mensagens,esg,comoFunciona,perfil],
  admin:[inicio,
   {id:'verificacoes',label:'Verificações',icon:ShieldCheck,summary:'Fotos da etapa 2 dos parceiros e CPFs repetidos que pediram análise.'},
   {id:'usuarios',label:'Usuários',icon:UserCog,summary:'Busque contas, aprove ou recuse parceiros, suspenda, reative e exclua contas.'},

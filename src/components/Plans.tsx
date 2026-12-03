@@ -7,6 +7,8 @@ import {FEATURES,adminGrant,adminListOrders,adminPlanSettings,adminSavePlan,admi
  listPlans,money,myOrders,myPlan,parseCents,sourceLabels,subscribe,type AdminOrder,type Feature,type MyPlan,type Order,type Plan,type PlanSettings,type Tier} from '@/lib/supabase/plans'
 
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
+// Recursos escondidos do app (a carteira do piloto) não aparecem na lista dos planos.
+const HIDDEN:Feature[]=['carteira']
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
 const chip='inline-flex items-center gap-1 rounded-full bg-[#f4f9e8] px-2 py-0.5 text-xs font-semibold text-[#33325a]'
 const statusLabels:Record<string,string>={pago:'Pago',pendente:'Aguardando pagamento',recusado:'Recusado',cancelado:'Cancelado',estornado:'Estornado'}
@@ -40,7 +42,7 @@ function PlanCard({p,current,me,busy,onAct}:{p:Plan,current:boolean,me:MyPlan,bu
   <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-lg font-extrabold">{p.name}{current&&<span className="ml-2 text-sm font-semibold text-[#6a8a27]">· seu plano</span>}</h3>
    <p className="text-sm font-bold">{p.price_month_cents>0?<>{money(p.price_month_cents)}/mês{p.price_year_cents>0&&<> ou {money(p.price_year_cents)}/ano</>}</>:p.fee_per_service_cents>0?<>{money(p.fee_per_service_cents)} por serviço</>:'Sem custo'}</p></div>
   {p.description&&<p className="text-sm">{p.description}</p>}
-  <div className="flex flex-wrap gap-1"><span className={chip}><Sparkles aria-hidden="true" className="h-3 w-3"/>{p.ai_quota} usos de IA/mês</span>{p.features.map(f=><span key={f} className={chip}><Check aria-hidden="true" className="h-3 w-3"/>{featureLabels[f]}</span>)}</div>
+  <div className="flex flex-wrap gap-1"><span className={chip}><Sparkles aria-hidden="true" className="h-3 w-3"/>{p.ai_quota} usos de IA/mês</span>{p.features.filter(f=>!HIDDEN.includes(f)).map(f=><span key={f} className={chip}><Check aria-hidden="true" className="h-3 w-3"/>{featureLabels[f]}</span>)}</div>
   {partnerChoice?<Button type="button" disabled={busy||current||blockedChange} onClick={()=>onAct({kind:'escolher'})}>{current?'Plano atual':'Escolher este plano'}</Button>
    :p.price_month_cents>0&&<div className="flex flex-wrap gap-2"><Button type="button" disabled={busy} onClick={()=>onAct({kind:'assinar',period:'mensal'})}>{current?'Renovar':'Assinar'} mensal</Button>
     {p.price_year_cents>0&&<Button type="button" variant="outline" disabled={busy} onClick={()=>onAct({kind:'assinar',period:'anual'})}>{current?'Renovar':'Assinar'} anual</Button>}</div>}
