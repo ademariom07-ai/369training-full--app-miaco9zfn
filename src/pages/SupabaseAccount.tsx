@@ -15,6 +15,7 @@ import {enabledProviders} from '@/lib/supabase/authProviders'
 import {normalizeBrazilPhone,normalizeFullName} from '@/lib/supabase/phone'
 import {createAccountSession,type AccountState} from '@/lib/supabase/accountSession'
 import {readParticipantLinks,type ParticipantLink} from '@/lib/supabase/participantLinks'
+import {claimStoredReferral,rememberReferral} from '@/lib/supabase/points'
 // Telas carregadas sob demanda: o app abre mais rápido e só baixa o que a pessoa usa.
 const BookingReservations=lazy(()=>import('@/components/BookingReservations'))
 const CashbackPolicyDrafts=lazy(()=>import('@/components/CashbackPolicyDrafts'))
@@ -32,6 +33,8 @@ const ProRoutines=lazy(()=>import('@/components/Routines').then(m=>({default:m.P
 const AiRoutine=lazy(()=>import('@/components/AiRoutine'))
 const Isis=lazy(()=>import('@/components/Isis'))
 const IsisAluno=lazy(()=>import('@/components/IsisAluno'))
+const MyPoints=lazy(()=>import('@/components/Points'))
+const AdminPoints=lazy(()=>import('@/components/Points').then(m=>({default:m.AdminPoints})))
 const ContentLibrary=lazy(()=>import('@/components/Contents'))
 const ContentManager=lazy(()=>import('@/components/Contents').then(m=>({default:m.ContentManager})))
 const ContentReview=lazy(()=>import('@/components/Contents').then(m=>({default:m.ContentReview})))
@@ -92,6 +95,9 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  // Voltar do celular/navegador volta para a tela anterior do app, sem perder o lugar.
  useEffect(()=>{const back=()=>{setView(decodeURIComponent(window.location.hash.slice(1)));setMessage('');setNotice('')};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back)},[])
  useEffect(()=>{const p=state.profile;setSpecialty(null);if(!p||p.role!=='profissional'||!p.approved)return;let alive=true;radarMySpecialty().then(v=>{if(alive)setSpecialty(v)}).catch(()=>{});return()=>{alive=false}},[state.profile?.id,state.profile?.role,state.profile?.approved])
+ // Indicação: guarda o código do link (?indicacao=) e registra quando a conta nova entrar.
+ useEffect(()=>{rememberReferral(window.location.search)},[])
+ useEffect(()=>{if(state.phase==='ready'&&state.profile&&state.profile.role!=='admin')void claimStoredReferral()},[state.phase,state.profile?.id])
  useEffect(()=>{let alive=true;void enabledProviders().then(set=>{if(alive)setGoogle(set.has('google'))});return()=>{alive=false}},[])
  const controller=useRef<ReturnType<typeof createAccountSession>|null>(null)
  useEffect(()=>{
@@ -187,6 +193,8 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    // Parceiro
    alunos:()=>hubLink?panel(<StudentHub key={'hub'+hubLink.student_id} owner={profile.id} link={hubLink} onBack={()=>setHubStudent(null)} onChat={startChat} onAi={id=>{setAiStudent(id);openView('ia')}} onRevoke={async()=>{await controller.current!.revokeLink(hubLink);setHubStudent(null)}}/>):panel(linksBlock),
    treinos:()=><>{panel(linksReady?<ProRoutines key={'pr'+profile.id} owner={profile.id} links={links} onAi={id=>{setAiStudent(id);openView('ia')}}/>:<p role="status">Carregando…</p>)}{panel(<details><summary className="min-h-11 cursor-pointer py-2 font-bold">Planos em texto (modelo anterior)</summary><div className="mt-3">{training}</div></details>)}</>,
+   pontos:()=>panel(<MyPoints key={'pts'+profile.id}/>),
+   'pontos-admin':()=>panel(<AdminPoints key={'ptsa'+profile.id}/>),
    'isis-aluno':()=>panel(<IsisAluno key={'isisal'+profile.id} owner={profile.id} canRequest={linksReady&&!links.some(row=>row.state!=='revoked')} onRequest={async id=>{await controller.current!.requestLink(id)}} onChat={startChat} onUpgrade={()=>openView('plano')} onOpenTraining={()=>openView('treino')}/>),
    isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} specialty={specialty} onOpenPlans={()=>openView('treinos')} onChat={startChat}/>:<p role="status">Carregando…</p>),
    cadastro:()=><>{kind==='parceiro'&&<PartnerVerification key={'pv'+profile.id} owner={profile.id} onGoProfile={()=>openView('perfil')}/>}{panel(applications)}</>,

@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,Contact,Crown,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {BookOpen,Bot,Contact,Crown,Medal,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 import {IsisIntro} from '@/components/Brand369'
@@ -20,6 +20,7 @@ const esg:RoleView={id:'esg',label:'Projetos sociais',icon:Leaf,summary:'Projeto
 const ia:RoleView={id:'ia',label:'Treinos com IA',icon:Sparkles,summary:'A IA monta uma sugestão de treino (ou dieta, para nutricionistas) em segundos.'}
 const mensagens:RoleView={id:'mensagens',label:'Mensagens',icon:MessageCircle,summary:'Converse com seu profissional, seus alunos ou a equipe 369.'}
 const comoFunciona:RoleView={id:'como-funciona',label:'Como funciona',icon:Compass,summary:'Os 3 pilares e o passo a passo da 369.'}
+const pontos:RoleView={id:'pontos',label:'Pontos e ranking',icon:Medal,summary:'Seus pontos do mês, sua posição no ranking, seu link de indicação e o histórico.'}
 const plano:RoleView={id:'plano',label:'Meu plano',icon:Crown,summary:'Seu plano, usos de IA do mês, usos extras e troca de plano.'}
 const carteira:RoleView={id:'carteira',label:'Carteira',icon:Wallet,summary:'Saldo e reservas do piloto. Sem pagamentos reais.'}
 
@@ -33,7 +34,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'desafios',label:'Desafios e água',icon:Trophy,summary:'Aceite desafios, marque seus dias e acompanhe a água que você bebe, com lembretes.'},
   ia,
   {id:'agenda',label:'Minha agenda',icon:CalendarDays,summary:'Suas reservas de horário.'},
-  mensagens,plano,carteira,esg,
+  mensagens,plano,pontos,carteira,esg,
   {id:'parceiro',label:'Seja parceiro',icon:Briefcase,summary:'Cadastre-se como profissional da plataforma.'},
   perfil],
  parceiro:[inicio,
@@ -50,7 +51,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'vitrine',label:'Minha vitrine',icon:Store,summary:'Apresentação, formação, modalidades e atendimento que os alunos veem.'},
   {id:'meus-exercicios',label:'Meus exercícios',icon:Library,summary:'Cadastre seus exercícios com explicação e vídeo para usar nos treinos.'},
   {id:'meus-videos',label:'Meus vídeos',icon:Clapperboard,summary:'Envie vídeos para o feed dos alunos da sua região.'},
-  plano,carteira,esg,
+  plano,pontos,carteira,esg,
   {id:'cadastro',label:'Meu cadastro profissional',icon:ClipboardCheck,summary:'Especialidade e situação da aprovação.'},
   comoFunciona,perfil],
  parceiro_pendente:[inicio,
@@ -73,6 +74,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'esg',label:'Projetos ESG',icon:Leaf,summary:'Analise os projetos enviados.'},
   {id:'crm-admin',label:'CRM da plataforma',icon:Contact,summary:'Alunos e parceiros: planos, teste acabando, sumidos, sem plano, anotações e retornos.'},
   {id:'planos-admin',label:'Planos e cotas',icon:Crown,summary:'Valores dos planos, cotas de IA, período de teste, cortesias e pedidos.'},
+  {id:'pontos-admin',label:'Pontos e ranking',icon:Medal,summary:'Ranking ao vivo e meses fechados de alunos e parceiros, com os componentes da fórmula.'},
   {id:'financeiro',label:'Financeiro',icon:Wallet,summary:'Reservas, cashback (rascunho) e carteira.'},
   {id:'termos-admin',label:'Termos e LGPD',icon:Scale,summary:'Termos de Uso, Política de Privacidade, aceite único e o agente jurídico que acompanha as leis.'},
   {id:'radar-admin',label:'Radar 369',icon:FlaskConical,summary:'Estudos da semana para os parceiros: atualizar agora, ocultar itens e publicar notas.'},
@@ -107,6 +109,7 @@ export function pickView(profile:Pick<OwnProfile,'role'|'approved'>,wanted:strin
 
 // Explicação curta de cada tela, em linguagem simples (botão "?" no topo).
 const helps:Record<string,string>={
+ pontos:'Pontos = coeficiente do plano × serviços do mês × (indicações ÷ 9 + 1) + nota (média das 100 últimas avaliações sem as 3 piores) + meses de casa. No plano grátis contam só a nota e os meses. Parceiro: aulas concluídas com avaliação do aluno (Pro Parceiro: 150 fixos). Aluno: aulas com o seu profissional ou, sem vínculo, cada R$ 1 gasto em planos e conteúdos. O mês fecha no dia 1 e a posição define o cashback.',
  'isis-aluno':'A busca por compatibilidade é grátis: responda cidade, área, objetivo, turno e formato e veja quem combina mais com você, com os motivos. Conversar com a Ísis usa 1 uso de IA do plano por mensagem: treino da semana (também por voz) a partir do Básico, depois do questionário de saúde; dieta a partir dos seus treinos e rotina da semana com o Radar 369 no Pro e no Premium. Se você tem profissional, ele revisa o treino e a dieta antes de valer.',
  inicio:'Aqui você vê o seu próximo passo, os vídeos dos profissionais e os atalhos para tudo.',
  'como-funciona':'Explica os 3 pilares da 369 — foco, disciplina e estratégia — e o caminho para começar.',

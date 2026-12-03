@@ -863,6 +863,13 @@ export type Database = {
       my_health_check: { Args: Record<string, never>; Returns: { status: string; answered_at: string | null }[] }
       save_weekly_routine: { Args: { p_week: string; p_content: Json }; Returns: string }
       my_weekly_routines: { Args: Record<string, never>; Returns: { id: string; week_start: string; content: Json; updated_at: string }[] }
+      my_referral: { Args: Record<string, never>; Returns: { code: string; month_count: number; total: number }[] }
+      claim_referral: { Args: { p_code: string }; Returns: boolean }
+      my_points: { Args: Record<string, never>; Returns: { month: string; closed: boolean; audience: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number; place: number | null; participants: number }[] }
+      points_ranking: { Args: { p_audience: string; p_month: string | null }; Returns: { place: number; name: string; points: number; me: boolean }[] }
+      admin_points: { Args: { p_audience: string; p_month: string | null }; Returns: { place: number; user_id: string; name: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number }[] }
+      admin_close_points: { Args: { p_month: string }; Returns: number }
+      points_months: { Args: Record<string, never>; Returns: { month: string }[] }
       admin_list_actions: { Args: Record<string, never>; Returns: { created_at: string; actor_name: string; action: string; target_name: string | null; reason: string }[] }
       list_routine_sessions: {
         Args: { p_student: string | null }
