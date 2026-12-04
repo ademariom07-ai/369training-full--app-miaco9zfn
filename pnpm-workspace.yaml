@@ -9,9 +9,10 @@ minimumReleaseAgeExclude:
   - baseline-browser-mapping@2.10.35
   - electron-to-chromium@1.5.370
 
-# Correções de segurança em dependências indiretas (pnpm audit, 16/11/2026).
+# Correções de segurança em dependências indiretas (pnpm audit, 16/11/2026; dompurify e ws em 04/12/2026).
 overrides:
-  dompurify: '>=3.4.17'
+  dompurify: '>=3.5.0'
+  ws@>=8.0.0 <8.23.0: '^8.23.0'
   nanoid@<4: '^3.3.18'
   postcss: '^8.5.23'
   postcss-selector-parser@<7: '^6.1.5'

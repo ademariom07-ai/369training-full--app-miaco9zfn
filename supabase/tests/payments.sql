@@ -51,6 +51,8 @@ begin
     -- Repetir o mesmo aviso não duplica.
     perform public.pay_worker_result(ap, 'mercadopago', 'pay-1', 'pago', 7500);
     if (select count(*) from public.payments where provider_payment_id = 'pay-1') <> 1 then raise exception 'dup'; end if; checks := checks + 1;
+    -- Segurança: aviso conferido na conta de OUTRO parceiro não mexe neste agendamento; pagamento de outro agendamento não é reaproveitado.
+    if public.pay_worker_result(ap, 'mercadopago', 'pay-x', 'pago', 99999, a2) <> 'ignorado' or exists (select 1 from public.payments where provider_payment_id = 'pay-x') then raise exception 'other pro'; end if; checks := checks + 1;
     -- Aula inteira: paga o que falta (R$ 150 − R$ 76 já pagos); taxa em % sobre o restante.
     select * into r from public.pay_worker_full_info(ap, a1);
     if r.amount_cents <> 7400 or r.fee_cents <> 740 or r.provider <> 'mercadopago' then raise exception 'full info %', r; end if; checks := checks + 1;
@@ -76,8 +78,8 @@ begin
     perform public.disconnect_payment_account();
     reset role;
     if exists (select 1 from public.pay_worker_secret(pro)) then raise exception 'secret kept'; end if; checks := checks + 1;
-    if checks <> 20 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '20 payment checks passed; rolling back fixtures';
+    if checks <> 21 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '21 payment checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

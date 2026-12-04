@@ -192,7 +192,7 @@ Deno.serve(async (req) => {
       const t = await tokenOf(pro)
       if (!t) return new Response('ok')
       const pay = await t.provider.getPayment(t.token, dataId)
-      if (pay.appointment_id) await db.rpc('pay_worker_result', { p_appointment: pay.appointment_id, p_provider: t.provider.name, p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents })
+      if (pay.appointment_id) await db.rpc('pay_worker_result', { p_appointment: pay.appointment_id, p_provider: t.provider.name, p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents, p_pro: pro })
     } catch (err) { console.error('pagamentos webhook', (err as Error).message) }
     return new Response('ok')
   }
