@@ -57,7 +57,7 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
   if(disposed||busy)throw Error('Aguarde a operação atual.')
   busy=true;++epoch;cancelScheduled();cleared('checking')
   try{await task();if(!disposed)await refresh()}
-  catch(err){const safe=err instanceof Error&&['Confira o e-mail, a senha e a confirmação do endereço antes de entrar.','Confirme seu e-mail antes de entrar.','Muitas tentativas. Aguarde alguns minutos e tente novamente.'].includes(err.message)?err.message:'Não foi possível concluir a operação.';if(!disposed)cleared(recovery?'password_recovery':'error',safe);throw Error(safe)}
+  catch(err){const safe=err instanceof Error&&['Confira o e-mail, a senha e a confirmação do endereço antes de entrar.','Confirme seu e-mail antes de entrar.','Muitas tentativas. Aguarde alguns minutos e tente novamente.',WEAK].includes(err.message)?err.message:'Não foi possível concluir a operação.';if(!disposed)cleared(recovery?'password_recovery':'error',safe);throw Error(safe)}
   finally{busy=false;if(!disposed)changed({...state,busy:false})}
  }
  async function login(email:string,password:string){
@@ -65,6 +65,8 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
   return operation(async()=>{const result=await client.auth.signInWithPassword({email:email.trim(),password});if(result.error){if(result.error.code==='email_not_confirmed')throw Error('Confirme seu e-mail antes de entrar.');if(result.error.code==='invalid_credentials')throw Error('Confira o e-mail, a senha e a confirmação do endereço antes de entrar.');if(result.error.status===429)throw Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');throw Error('Login indisponível.')}if(!result.data.session)throw Error('Login indisponível.')})
  }
  function mailEmail(value:string){if(typeof value!=='string'||!value.trim()||value.trim().length>254||!/^\S+@\S+\.\S+$/.test(value.trim()))throw Error('Preencha um e-mail válido.');return value.trim()}
+ // Senha recusada pelo Supabase (ex.: apareceu em vazamentos conhecidos, proteção do painel de Auth).
+ const WEAK='Essa senha é fraca ou já apareceu em vazamentos na internet. Escolha outra, com pelo menos 10 caracteres.'
  function newPassword(value:string){if(typeof value!=='string'||value.length<10||value.length>72||new TextEncoder().encode(value).length>72)throw Error('Escolha uma senha válida com pelo menos 10 caracteres.')}
  function callbackUrl(){
   if(!redirectTo)throw Error('Acesso indisponível.')
@@ -93,7 +95,7 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
   }
   // Retorna true quando o Supabase já abre a sessão (cadastro sem confirmação de e-mail).
   let started=false
-  await mailOperation(async url=>{const result=await client.auth.signUp({email:address,password,options:data?{emailRedirectTo:url,data}:{emailRedirectTo:url}});if(result.error){if(result.error.status===429||result.error.code==='over_email_send_rate_limit')throw Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');throw Error('Cadastro indisponível.')}started=!!result.data.session})
+  await mailOperation(async url=>{const result=await client.auth.signUp({email:address,password,options:data?{emailRedirectTo:url,data}:{emailRedirectTo:url}});if(result.error){if(result.error.status===429||result.error.code==='over_email_send_rate_limit')throw Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');if(result.error.code==='weak_password'){lastMailAttempt=0;throw Error(WEAK)}throw Error('Cadastro indisponível.')}started=!!result.data.session})
   return started
  }
  async function resendConfirmation(email:string){
@@ -137,6 +139,7 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
    await assertSessionUnchanged(client,actor)
    const result=await client.auth.updateUser({password})
    await assertSessionUnchanged(client,actor)
+   if(result.error?.code==='weak_password')throw Error(WEAK)
    if(result.error||result.data.user?.id!==actor.id)throw Error('Senha indisponível.')
    recovery=false
    const exit=await client.auth.signOut({scope:'local'});if(exit.error)throw Error('Saída indisponível.')
