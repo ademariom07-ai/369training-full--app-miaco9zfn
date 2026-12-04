@@ -38,6 +38,16 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
    publish({phase:profile?'ready':'profile_missing',profile,error:''})
   }catch{if(!disposed&&generation===epoch)cleared('error','Não foi possível verificar sua conta. Tente atualizar ou sair.')}
  }
+ // Relê o perfil sem limpar a tela; só troca o estado se algo mudou de verdade.
+ async function quietRefresh(){
+  const generation=epoch
+  try{
+   const profile=await readOwnProfile(client)
+   if(disposed||generation!==epoch||state.phase!=='ready'||!profile||profile.id!==state.profile?.id)return
+   if(!['aluno','profissional','admin'].includes(profile.role)){void refresh();return}
+   publish({phase:'ready',profile,error:''})
+  }catch{/* mantém a tela; a próxima ação ou atualização tenta de novo */}
+ }
  function start(){
   const result=client.auth.onAuthStateChange((event,session)=>{
    if(disposed)return
@@ -48,6 +58,12 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
    if(walletRetry&&(!session||session.user?.id!==walletRetry.owner))walletRetry=null
    if(trainingRetry&&(!session||session.user?.id!==trainingRetry.professionalId))trainingRetry=null
    if(!session||recovery&&session.user?.id!==recoveryAccountId){recovery=false;recoveryAccountId=null}
+   // Renovação do login da MESMA conta (ex.: voltar ao app depois de abrir outro app): mantém a tela como está,
+   // sem passar por "Validando acesso…" (isso desmontava o app e voltava ao início, perdendo o que estava sendo feito).
+   if(session&&!recovery&&state.phase==='ready'&&state.profile&&session.user?.id===state.profile.id&&event!=='SIGNED_OUT'){
+    if(event==='USER_UPDATED'){cancelScheduled();cancelScheduled=schedule(()=>{void quietRefresh()})}
+    return
+   }
    ++epoch;cancelScheduled();cleared(session?(recovery?'password_recovery':'checking'):'signed_out')
    // Synchronous callback only: SDK calls run after its auth lock is released.
    if(session&&!recovery)cancelScheduled=schedule(()=>{void refresh()})
