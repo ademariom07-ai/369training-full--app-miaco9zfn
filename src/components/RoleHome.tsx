@@ -109,7 +109,7 @@ export function pickView(profile:Pick<OwnProfile,'role'|'approved'>,wanted:strin
 
 // Explicação curta de cada tela, em linguagem simples (botão "?" no topo).
 const helps:Record<string,string>={
- pontos:'Pontos = coeficiente do plano × serviços do mês × (indicações ÷ 9 + 1) + nota (média das 100 últimas avaliações sem as 3 piores) + meses de casa. No plano grátis contam só a nota e os meses. Parceiro: aulas concluídas com avaliação do aluno (Pro Parceiro: 150 fixos). Aluno: aulas com o seu profissional ou, sem vínculo, cada R$ 1 gasto em planos e conteúdos. O mês fecha no dia 1 e a posição define o cashback.',
+ pontos:'Pontos = coeficiente do plano × serviços do mês × indicações do mês (0 ou 1 indicação = ×1, 2 = ×2…) + nota (média das 100 últimas avaliações sem as 3 piores; sem avaliação, 5) + meses de casa. No plano grátis contam só a nota e os meses. Parceiro: aulas concluídas com avaliação do aluno (Pro Parceiro: 150 fixos). Aluno: aulas com o seu profissional ou, sem vínculo, cada R$ 1 gasto em planos e conteúdos. O mês fecha no dia 1 e a posição define o cashback.',
  'isis-aluno':'A busca por compatibilidade é grátis: responda cidade, área, objetivo, turno e formato e veja quem combina mais com você, com os motivos. Conversar com a Ísis usa 1 uso de IA do plano por mensagem: treino da semana (também por voz) a partir do Básico, depois do questionário de saúde; dieta a partir dos seus treinos e rotina da semana com o Radar 369 no Pro e no Premium. Se você tem profissional, ele revisa o treino e a dieta antes de valer.',
  inicio:'Aqui você vê o seu próximo passo, os vídeos dos profissionais e os atalhos para tudo.',
  'como-funciona':'Explica os 3 pilares da 369 — foco, disciplina e estratégia — e o caminho para começar.',
