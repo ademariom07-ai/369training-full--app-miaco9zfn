@@ -10,3 +10,10 @@ describe('ditado de exercícios',()=>{
   expect(parseSpokenExercises('Exercício remada curvada 3 séries 12 repetições carga leve')[0]).toMatchObject({name:'Remada curvada',sets:3,reps:'12',load:'leve'})})
  it('converte números falados',()=>{expect(wordsToDigits('vinte e cinco, cento e vinte, doze')).toBe('25, 120, 12')})
 })
+describe('campos ditados um a um',async()=>{
+ const v=await import('./voiceExercise')
+ it('números falados viram algarismos',()=>{expect(v.spokenNumbers('Faça três séries e use um banco')).toBe('Faça 3 séries e use um banco');expect(v.spokenNumbers('vinte e um segundos')).toBe('21 segundos')})
+ it('séries, repetições, descanso e carga',()=>{expect(v.spokenSets('três')).toBe(3);expect(v.spokenSets('Tres séries')).toBe(3);expect(v.spokenReps('oito a doze')).toBe('8-12');expect(v.spokenReps('quinze')).toBe('15');expect(v.spokenReps('trinta segundos')).toBe('30s')
+  expect(v.spokenRest('sessenta segundos')).toBe('60s');expect(v.spokenRest('um minuto e meio')).toBe('90s');expect(v.spokenRest('dois minutos')).toBe('2 min');expect(v.spokenRest('quarenta e cinco')).toBe('45s')
+  expect(v.spokenLoad('vinte quilos')).toBe('20 kg');expect(v.spokenLoad('leve')).toBe('leve');expect(v.spokenLoad('doze quilos cada lado')).toBe('12 kg cada lado')})
+})

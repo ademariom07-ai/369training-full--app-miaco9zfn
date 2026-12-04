@@ -8,12 +8,12 @@ const units:Record<string,number>={um:1,uma:1,dois:2,duas:2,'três':3,tres:3,qua
 const tens:Record<string,number>={vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100}
 
 // "vinte e cinco" → 25, "doze" → 12, "cento e vinte" → 120. Só números isolados (palavras inteiras).
-export function wordsToDigits(text:string){
+export function wordsToDigits(text:string,keepArticles=false){
  const W='[a-zà-ú]+'
  let out=text.replace(new RegExp(`\\b(cento|cem)\\s+e\\s+(${W})(?:\\s+e\\s+(${W}))?\\b`,'gi'),(m,_c,a:string,b?:string)=>{
   const x=tens[a.toLowerCase()]??units[a.toLowerCase()];if(x===undefined)return m;const y=b?units[b.toLowerCase()]:0;if(b&&y===undefined)return m;return String(100+x+(y??0))})
  out=out.replace(new RegExp(`\\b(${Object.keys(tens).join('|')})\\s+e\\s+(${W})\\b`,'gi'),(m,a:string,b:string)=>{const y=units[b.toLowerCase()];return y===undefined?m:String(tens[a.toLowerCase()]+y)})
- out=out.replace(new RegExp(`\\b(${[...Object.keys(tens),...Object.keys(units)].join('|')})\\b`,'gi'),m=>String(tens[m.toLowerCase()]??units[m.toLowerCase()]))
+ out=out.replace(new RegExp(`\\b(${[...Object.keys(tens),...Object.keys(units)].filter(w=>!keepArticles||(w!=='um'&&w!=='uma')).join('|')})\\b`,'gi'),m=>String(tens[m.toLowerCase()]??units[m.toLowerCase()]))
  return out
 }
 
@@ -58,3 +58,15 @@ export function parseSpokenExercise(said:string):SpokenExercise|null{
 export function parseSpokenExercises(said:string):SpokenExercise[]{
  return said.split(/\b(?:próximo exercício|proximo exercicio|próximo|proximo|depois)\b/i).map(parseSpokenExercise).filter((x):x is SpokenExercise=>!!x&&!!x.name)
 }
+
+// Texto livre ditado: números falados viram algarismos ("três séries" → "3 séries"), mas "um/uma" continuam palavras
+// ("use um banco"), exceto em compostos ("vinte e um" → 21).
+export const spokenNumbers=(said:string)=>wordsToDigits(said,true)
+
+// Campos isolados do exercício, ditados um a um.
+export function spokenSets(said:string){const m=wordsToDigits(said.toLowerCase()).match(/\d+/);const n=m?Number(m[0]):NaN;return n>=1&&n<=10?n:null}
+export function spokenReps(said:string){const t=wordsToDigits(said.toLowerCase()),m=t.match(/(\d+)(?:\s*(?:a|até|-)\s*(\d+))?/);if(!m)return clean(said).slice(0,20)
+ return ((m[2]?`${m[1]}-${m[2]}`:m[1])+(/segundo/.test(t)?'s':'')).slice(0,20)}
+export function spokenRest(said:string){const r=parseSpokenExercise('x descanso '+said)?.rest;if(r)return r;const t=wordsToDigits(said.toLowerCase())
+ if(/minuto\s+e\s+meio/.test(t))return '90s';const m=t.match(/\d+/);return m?`${m[0]}s`:clean(said).slice(0,20)}
+export function spokenLoad(said:string){const l=parseSpokenExercise('x carga '+said)?.load;return (l||clean(spokenNumbers(said))).slice(0,40)}

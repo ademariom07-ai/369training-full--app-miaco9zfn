@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {Mic,MicOff} from 'lucide-react'
 import {Button} from '@/components/ui/button'
+import {spokenNumbers} from '@/lib/voiceExercise'
 
 // Ditado do navegador (Chrome/Android/Edge/Safari). Sem suporte, o botão não aparece.
 type Recognition={lang:string,interimResults:boolean,continuous:boolean,start:()=>void,stop:()=>void,onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null,onend:(()=>void)|null,onerror:(()=>void)|null}
@@ -14,7 +15,7 @@ export function VoiceButton({onText,label='Ditar',text,disabled}:{onText:(said:s
  if(!canDictate())return null
  function toggle(){if(listening){rec.current?.stop();return}const Ctor=speechCtor();if(!Ctor)return
   const r=new Ctor();r.lang='pt-BR';r.interimResults=false;r.continuous=false
-  r.onresult=e=>{const said=Array.from(e.results).map(x=>x[0]?.transcript??'').join(' ').trim();if(said)onText(said)}
+  r.onresult=e=>{const said=Array.from(e.results).map(x=>x[0]?.transcript??'').join(' ').trim();if(said)onText(spokenNumbers(said))}
   r.onend=()=>setListening(false);r.onerror=()=>setListening(false);rec.current=r;setListening(true)
   try{r.start()}catch{setListening(false)}}
  return <Button type="button" variant={listening?'default':'outline'} aria-pressed={listening} aria-label={listening?'Parar de ouvir':label} title={label} disabled={disabled} onClick={toggle} className={listening?'animate-pulse':''}>
