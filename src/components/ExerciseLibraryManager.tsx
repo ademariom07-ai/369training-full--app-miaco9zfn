@@ -2,6 +2,7 @@ import React,{useMemo,useState} from 'react'
 import {Plus,Search} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
+import {VoiceButton,appendSaid,canDictate} from '@/components/VoiceButton'
 import ExerciseAnimationView from '@/components/ExerciseAnimationView'
 import {YoutubePlayer} from '@/components/VideoFeed'
 import {exerciseAnimations,normalizeName} from '@/lib/exerciseAnimations'
@@ -47,15 +48,16 @@ function ExerciseForm({role,entry,onDone}:{role:'admin'|'profissional',entry:Lib
   <h2 className="text-xl font-extrabold">{entry?'Editar exercício':role==='admin'?'Novo exercício oficial':'Novo exercício'}</h2>
   <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
    <div className="space-y-3">
-    <label className="block font-semibold">Nome<Input required minLength={3} maxLength={80} value={form.name} onChange={e=>set('name',e.target.value)}/></label>
-    <label className="block font-semibold">Outros nomes (separados por vírgula)<Input maxLength={900} value={form.aliases} onChange={e=>set('aliases',e.target.value)} placeholder="Ex.: agachamento, squat"/><span className="text-xs font-normal text-[#626274]">Ajudam a reconhecer o exercício quando escrito de outro jeito no treino.</span></label>
-    <label className="block font-semibold">Músculos trabalhados<Input maxLength={300} value={form.muscles} onChange={e=>set('muscles',e.target.value)}/></label>
-    {!anim&&<label className="block font-semibold">Como executar<textarea className={field} rows={4} maxLength={1500} value={form.instructions} onChange={e=>set('instructions',e.target.value)} placeholder="Posição inicial, movimento, cuidados."/></label>}
+    {canDictate()&&<p className="rounded-md bg-[#eef6dc] p-2 text-sm">🎤 Toque no microfone ao lado de cada campo e fale. O texto entra no campo e você pode corrigir depois.</p>}
+    <label className="block font-semibold">Nome<span className="flex gap-2"><Input required minLength={3} maxLength={80} value={form.name} onChange={e=>set('name',e.target.value)}/><VoiceButton label="Ditar o nome" onText={said=>setForm(f=>({...f,name:appendSaid(String(f.name??''),said,80)}))}/></span></label>
+    <label className="block font-semibold">Outros nomes (separados por vírgula)<span className="flex gap-2"><Input maxLength={900} value={form.aliases} onChange={e=>set('aliases',e.target.value)} placeholder="Ex.: agachamento, squat"/><VoiceButton label="Ditar outros nomes" onText={said=>setForm(f=>({...f,aliases:appendSaid(f.aliases?f.aliases.trimEnd().replace(/,?$/,','):'',said,900)}))}/></span><span className="text-xs font-normal text-[#626274]">Ajudam a reconhecer o exercício quando escrito de outro jeito no treino.</span></label>
+    <label className="block font-semibold">Músculos trabalhados<span className="flex gap-2"><Input maxLength={300} value={form.muscles} onChange={e=>set('muscles',e.target.value)}/><VoiceButton label="Ditar os músculos" onText={said=>setForm(f=>({...f,muscles:appendSaid(String(f.muscles??''),said,300)}))}/></span></label>
+    {!anim&&<label className="block font-semibold">Como executar<textarea className={field} rows={4} maxLength={1500} value={form.instructions} onChange={e=>set('instructions',e.target.value)} placeholder="Posição inicial, movimento, cuidados."/><span className="mt-1 inline-block"><VoiceButton label="Ditar como executar" text="Ditar" onText={said=>setForm(f=>({...f,instructions:appendSaid(f.instructions,said,1500)}))}/></span></label>}
     <div className="grid gap-3 sm:grid-cols-2">
      <label className="font-semibold">Nível<select className={field} value={form.level} onChange={e=>set('level',e.target.value)}><option value="">—</option>{Object.entries(levels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-     <label className="font-semibold">Equipamento<Input maxLength={80} value={form.equipment} onChange={e=>set('equipment',e.target.value)} placeholder="Ex.: halteres, banco"/></label>
+     <label className="font-semibold">Equipamento<span className="flex gap-2"><Input maxLength={80} value={form.equipment} onChange={e=>set('equipment',e.target.value)} placeholder="Ex.: halteres, banco"/><VoiceButton label="Ditar o equipamento" onText={said=>setForm(f=>({...f,equipment:appendSaid(String(f.equipment??''),said,80)}))}/></span></label>
     </div>
-    <label className="block font-semibold">Vídeo do YouTube (opcional)<Input inputMode="url" maxLength={300} value={form.video} onChange={e=>set('video',e.target.value)} placeholder="https://youtu.be/..."/></label>
+    <label className="block font-semibold">Vídeo do YouTube (opcional)<Input inputMode="url" maxLength={300} value={form.video} onChange={e=>set('video',e.target.value)} placeholder="https://youtu.be/..."/><a className="mt-1 inline-block text-xs font-semibold text-[#33325a] underline" href={'https://www.youtube.com/results?search_query='+encodeURIComponent((form.name||'exercício')+' execução correta')} target="_blank" rel="noopener noreferrer">Procurar vídeo de “{form.name||'exercício'}” no YouTube ↗</a></label>
     {anim&&form.phaseCues&&<fieldset className={card+' space-y-3'}><legend className="font-extrabold">Dicas de cada fase (aparecem na animação)</legend>
      {anim.phases.map((p,i)=><div key={i} className="space-y-1"><p className="text-sm font-bold">{i+1} · {p.label}</p>
       {[0,1,2].map(k=><Input key={k} maxLength={90} value={form.phaseCues![i][k]??''} placeholder={k===0?'Dica (obrigatória)':'Dica (opcional)'} onChange={e=>set('phaseCues',form.phaseCues!.map((list,j)=>j===i?list.map((v,n)=>n===k?e.target.value:v):list))}/>)}

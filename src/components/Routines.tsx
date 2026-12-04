@@ -7,7 +7,9 @@ import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {YoutubePlayer} from '@/components/VideoFeed'
 import ExerciseAnimationView from '@/components/ExerciseAnimationView'
-import {exerciseAnimations} from '@/lib/exerciseAnimations'
+import {exerciseAnimations,normalizeName} from '@/lib/exerciseAnimations'
+import {VoiceButton,appendSaid,canDictate} from '@/components/VoiceButton'
+import {parseSpokenExercises} from '@/lib/voiceExercise'
 import {resolveExercise,useExerciseLibrary} from '@/lib/supabase/exerciseLibrary'
 import {ProActivity,SessionCard,SessionForm,dateLabel,latestDateFor} from '@/components/WorkoutLog'
 import {archiveRoutine,dayKeys,dayLabels,dayShort,listRoutineSessions,listRoutines,logRoutineDay,saveRoutineSession,sessionEntriesFrom,publishRoutine,reviewRoutine,routineProgress,saveRoutine,todayInfo,
@@ -113,10 +115,22 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
  const updEx=(i:number,k:number,patch:Partial<Exercise>)=>updDay(i,{items:days[i].items.map((x,j)=>j===k?{...x,...patch}:x)})
  const updMeal=(i:number,patch:Partial<Meal>)=>setMeals(m=>m.map((x,j)=>j===i?{...x,...patch}:x))
  const free=dayKeys.filter(k=>!days.some(d=>d.key===k))
+ // Ditado: "supino reto 4 séries de 10 descanso 60 segundos carga 20 quilos" (vários: diga "próximo" entre eles).
+ const [voiceNote,setVoiceNote]=useState<{day:number,text:string}|null>(null)
+ const libraryName=(name:string)=>{const n=normalizeName(name);return [...library.map(e=>e.name),...exerciseAnimations.map(e=>e.name)].find(x=>normalizeName(x)===n)??name}
+ function addSpoken(i:number,said:string){const found=parseSpokenExercises(said)
+  if(!found.length){setVoiceNote({day:i,text:`Não entendi o exercício em “${said}”. Tente: “agachamento, 4 séries de 12, descanso 60 segundos, carga 20 quilos”.`});return}
+  const kept=days[i].items.filter(x=>x.name.trim()),room=15-kept.length
+  const added=found.slice(0,Math.max(0,room)).map(f=>({...emptyExercise(),name:libraryName(f.name),...(f.sets!==null?{sets:f.sets}:{}),...(f.reps?{reps:f.reps}:{}),...(f.rest?{rest:f.rest}:{}),load:f.load,notes:f.notes}))
+  if(!added.length){setVoiceNote({day:i,text:'Este dia já tem 15 exercícios.'});return}
+  updDay(i,{items:[...kept,...added]})
+  setVoiceNote({day:i,text:'Adicionado: '+added.map(a=>[a.name,a.sets?`${a.sets}×${a.reps}`:a.reps,a.rest&&`descanso ${a.rest}`,a.load].filter(Boolean).join(' · ')).join(' | ')+'. Confira e ajuste se precisar.'})}
+ const ytSearch=(name:string)=>'https://www.youtube.com/results?search_query='+encodeURIComponent((name||'exercício')+' execução correta')
  return <form className="space-y-4" onSubmit={e=>{e.preventDefault();void save(false)}}>
   <datalist id="biblioteca-369">{[...new Set([...library.map(e=>e.name),...exerciseAnimations.map(e=>e.name)])].map(n=><option key={n} value={n}/>)}</datalist>
-  <label className="block font-semibold">Título<Input required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==='treino'?'Ex.: Hipertrofia — mês 1':'Ex.: Plano alimentar — emagrecimento'}/></label>
-  <label className="block font-semibold">Orientações gerais (opcional)<textarea className={field} rows={2} maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)} placeholder={kind==='treino'?'Aquecimento, cuidados, progressão de carga…':'Hidratação, horários, observações…'}/></label>
+  {kind==='treino'&&canDictate()&&<p className="rounded-md bg-[#eef6dc] p-2 text-sm">🎤 <b>Pode falar em vez de digitar:</b> use o botão “Ditar exercício” em cada dia e diga, por exemplo, “supino reto, 4 séries de 10, descanso 60 segundos, carga 20 quilos, observação cotovelos a 45 graus”. Para vários de uma vez, diga “próximo” entre eles.</p>}
+  <label className="block font-semibold">Título<Input required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==='treino'?'Ex.: Hipertrofia — mês 1':'Ex.: Plano alimentar — emagrecimento'}/><span className="mt-1 inline-block"><VoiceButton label="Ditar o título" text="Ditar" onText={said=>setTitle(t=>appendSaid(t,said,120))}/></span></label>
+  <label className="block font-semibold">Orientações gerais (opcional)<textarea className={field} rows={2} maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)} placeholder={kind==='treino'?'Aquecimento, cuidados, progressão de carga…':'Hidratação, horários, observações…'}/><span className="mt-1 inline-block"><VoiceButton label="Ditar as orientações" text="Ditar" onText={said=>setNotes(t=>appendSaid(t,said,2000))}/></span></label>
   {kind==='treino'?<>{days.map((d,i)=><fieldset key={i} className={card+' space-y-3'}>
    <div className="flex flex-wrap items-end gap-2"><label className="text-sm">Dia<select className={field} value={d.key} onChange={e=>updDay(i,{key:e.target.value as DayKey})}>{dayKeys.filter(k=>k===d.key||free.includes(k)).map(k=><option key={k} value={k}>{dayLabels[k]}</option>)}</select></label>
     <label className="flex-1 text-sm">Nome do treino<Input maxLength={60} value={d.name} onChange={e=>updDay(i,{name:e.target.value})} placeholder="Treino A — pernas"/></label>
@@ -127,11 +141,13 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
     <label className="text-sm">Repetições<Input maxLength={20} value={it.reps} onChange={e=>updEx(i,k,{reps:e.target.value})} placeholder="8-12"/></label>
     <label className="text-sm">Descanso<Input maxLength={20} value={it.rest} onChange={e=>updEx(i,k,{rest:e.target.value})} placeholder="60s"/></label>
     <label className="text-sm sm:col-span-2">Carga<Input maxLength={40} value={it.load} onChange={e=>updEx(i,k,{load:e.target.value})} placeholder="20 kg / leve"/></label>
-    <label className="text-sm sm:col-span-4">Vídeo do YouTube (opcional)<Input inputMode="url" maxLength={300} value={it.video??''} onChange={e=>updEx(i,k,{video:e.target.value||null})} placeholder="https://youtu.be/..."/></label>
-    <label className="text-sm sm:col-span-5">Observação<Input maxLength={300} value={it.notes} onChange={e=>updEx(i,k,{notes:e.target.value})} placeholder="Desça até 90°, coluna neutra"/></label>
+    <label className="text-sm sm:col-span-4">Vídeo do YouTube (opcional)<Input inputMode="url" maxLength={300} value={it.video??''} onChange={e=>updEx(i,k,{video:e.target.value||null})} placeholder="https://youtu.be/..."/><a className="mt-1 inline-block text-xs font-semibold text-[#33325a] underline" href={ytSearch(it.name)} target="_blank" rel="noopener noreferrer">Procurar vídeo de “{it.name||'exercício'}” no YouTube ↗</a></label>
+    <label className="text-sm sm:col-span-5">Observação<span className="flex gap-2"><Input maxLength={300} value={it.notes} onChange={e=>updEx(i,k,{notes:e.target.value})} placeholder="Desça até 90°, coluna neutra"/><VoiceButton label="Ditar a observação" onText={said=>updEx(i,k,{notes:appendSaid(it.notes,said,300)})}/></span></label>
     <Button type="button" variant="outline" className="self-end" aria-label="Remover exercício" disabled={d.items.length<2} onClick={()=>updDay(i,{items:d.items.filter((_,j)=>j!==k)})}><Trash2 aria-hidden="true" className="h-4 w-4"/></Button>
    </div>)}
    {d.items.length<15&&<Button type="button" variant="outline" onClick={()=>updDay(i,{items:[...d.items,emptyExercise()]})}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Exercício</Button>}
+   <VoiceButton label="Ditar exercício por voz" text="Ditar exercício" onText={said=>addSpoken(i,said)}/>
+   {voiceNote?.day===i&&<p role="status" className="text-sm text-[#33325a]">{voiceNote.text}</p>}
   </fieldset>)}
   {free.length>0&&<Button type="button" variant="outline" onClick={()=>setDays(d=>[...d,{key:free[0],name:'Treino '+String.fromCharCode(65+d.length),items:[emptyExercise()]}])}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Adicionar dia</Button>}</>
   :<>{meals.map((m,i)=><fieldset key={i} className={card+' space-y-3'}>

@@ -13,11 +13,17 @@ const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message
 type SetLog={reps:string,load:string}
 const fmt=(s:number)=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`
 
-// Bipe curto (sem arquivo de som) e vibração, quando o aparelho permite.
-function beep(times=2){try{const Ctx=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;if(!Ctx)return;const ctx=new Ctx()
- for(let i=0;i<times;i++){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;o.connect(g);g.connect(ctx.destination);const t=ctx.currentTime+i*0.3;g.gain.setValueAtTime(0.25,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.2);o.start(t);o.stop(t+0.22)}
- setTimeout(()=>void ctx.close(),1200)}catch{/* sem som */}
- try{navigator.vibrate?.([200,100,200])}catch{/* sem vibração */}}
+// Som do alarme (sem arquivo de som). O áudio é "destravado" no toque em "Série feita" (exigência do iPhone/Android),
+// assim o alarme toca mesmo quando o descanso termina sem ninguém tocar na tela.
+let audio:AudioContext|null=null
+function unlockAudio(){try{const Ctx=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;if(!Ctx)return;if(!audio)audio=new Ctx();if(audio.state==='suspended')void audio.resume()}catch{/* sem som */}}
+function tone(freq:number,times:number,length=0.2,gap=0.3,volume=0.6){try{unlockAudio();const ctx=audio;if(!ctx)return
+ for(let i=0;i<times;i++){const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=freq;o.connect(g);g.connect(ctx.destination);const t=ctx.currentTime+i*gap;g.gain.setValueAtTime(volume,t);g.gain.exponentialRampToValueAtTime(0.001,t+length);o.start(t);o.stop(t+length+0.02)}}catch{/* sem som */}}
+const tick321=()=>tone(880,1,0.12,0.3,0.35)
+function alarm(){tone(1320,4,0.28,0.38);try{navigator.vibrate?.([500,150,500,150,800])}catch{/* sem vibração */}}
+// Se o app estiver em segundo plano quando o descanso acabar, avisa por notificação (se o aluno já permitiu).
+function notifyRestEnd(next:string){try{if(document.visibilityState==='visible'||typeof Notification==='undefined'||Notification.permission!=='granted')return
+ void navigator.serviceWorker?.ready.then(r=>r.showNotification('⏱️ Descanso terminou',{body:next,tag:'369-descanso',renotify:true,requireInteraction:false} as NotificationOptions)).catch(()=>{})}catch{/* sem notificação */}}
 
 function SuggestionBox({sessions,name}:{sessions:Session[],name:string}){
  const s=suggestLoad(sessions,name),Icon=s.kind==='subir'?TrendingUp:s.kind==='reduzir'?TrendingDown:Minus
@@ -31,7 +37,10 @@ export default function WorkoutRunner({plan,day,sessions,onClose,onSaved}:{plan:
  const [index,setIndex]=useState(0)
  const [logs,setLogs]=useState<SetLog[][]>(()=>items.map(()=>[]))
  const [draft,setDraft]=useState<SetLog>({reps:'',load:''})
- const [rest,setRest]=useState<{left:number,total:number,paused:boolean}|null>(null)
+ // Descanso guardado como "termina em" (horário), para não atrasar quando a tela apaga ou o app vai para segundo plano.
+ const [rest,setRestState]=useState<{left:number,total:number,paused:boolean,endAt:number}|null>(null)
+ const [restDone,setRestDone]=useState(false)
+ const setRest=(next:{left:number,total:number,paused:boolean}|null|((r:{left:number,total:number,paused:boolean,endAt:number}|null)=>{left:number,total:number,paused:boolean}|null))=>setRestState(prev=>{const v=typeof next==='function'?next(prev):next;if(!v)return null;return {...v,endAt:Date.now()+v.left*1000}})
  const [sound,setSound]=useState(true),[finishing,setFinishing]=useState(false)
  const [effort,setEffort]=useState(6),[pain,setPain]=useState(0),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const it:Exercise|undefined=items[index]
@@ -43,16 +52,25 @@ export default function WorkoutRunner({plan,day,sessions,onClose,onSaved}:{plan:
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[index,done])
  // Mantém a tela acesa durante o treino, quando o navegador permite.
- useEffect(()=>{let lock:{release:()=>Promise<void>}|null=null;const nav=navigator as unknown as {wakeLock?:{request:(t:'screen')=>Promise<{release:()=>Promise<void>}>}}
-  nav.wakeLock?.request('screen').then(l=>{lock=l}).catch(()=>{});return()=>{void lock?.release().catch(()=>{})}},[])
+ // O navegador solta a trava quando o app sai da tela; ao voltar, pede de novo.
+ useEffect(()=>{let lock:{release:()=>Promise<void>}|null=null,alive=true;const nav=navigator as unknown as {wakeLock?:{request:(t:'screen')=>Promise<{release:()=>Promise<void>}>}}
+  const ask=()=>{if(document.visibilityState==='visible')nav.wakeLock?.request('screen').then(l=>{if(alive)lock=l;else void l.release().catch(()=>{})}).catch(()=>{})}
+  ask();document.addEventListener('visibilitychange',ask);return()=>{alive=false;document.removeEventListener('visibilitychange',ask);void lock?.release().catch(()=>{})}},[])
  // Cronômetro de descanso.
  const soundRef=useRef(sound);soundRef.current=sound
- useEffect(()=>{if(!rest||rest.paused)return;if(rest.left<=0){if(soundRef.current)beep(3);setRest(null);return}
-  const t=setTimeout(()=>setRest(r=>r&&{...r,left:r.left-1}),1000);return()=>clearTimeout(t)},[rest])
+ const nextLabel=useRef('');nextLabel.current=it?(done<target?`Hora da série ${done+1} de ${target} · ${it.name}`:`Próximo exercício: ${it.name}`):''
+ useEffect(()=>{if(!rest||rest.paused)return
+  const step=()=>{const left=Math.max(0,Math.ceil((rest.endAt-Date.now())/1000))
+   if(left<=0){if(soundRef.current)alarm();else try{navigator.vibrate?.([500,150,500,150,800])}catch{/* sem vibração */}
+    notifyRestEnd(nextLabel.current);setRestState(null);setRestDone(true);return}
+   if(left!==rest.left){if(soundRef.current&&left<=3)tick321();setRestState(r=>r&&{...r,left})}}
+  const t=setInterval(step,250);document.addEventListener('visibilitychange',step);return()=>{clearInterval(t);document.removeEventListener('visibilitychange',step)}},[rest])
+ // Aviso grande de "acabou o descanso" por alguns segundos.
+ useEffect(()=>{if(!restDone)return;const t=setTimeout(()=>setRestDone(false),6000);return()=>clearTimeout(t)},[restDone])
  const resolved=useMemo(()=>it?resolveExercise(it.name,library):null,[it,library])
  const totalSets=items.reduce((n,x)=>n+(x.sets??3),0),doneSets=logs.reduce((n,l)=>n+l.length,0)
 
- function completeSet(){if(!it)return;const next=[...logs];next[index]=[...next[index],{reps:draft.reps.trim(),load:draft.load.trim()}];setLogs(next)
+ function completeSet(){if(!it)return;unlockAudio();setRestDone(false);const next=[...logs];next[index]=[...next[index],{reps:draft.reps.trim(),load:draft.load.trim()}];setLogs(next)
   const nowDone=next[index].length
   if(nowDone<target||index<items.length-1)setRest({left:parseRestSeconds(it.rest),total:parseRestSeconds(it.rest),paused:false})
   if(nowDone>=target)goNext()}
@@ -87,10 +105,12 @@ export default function WorkoutRunner({plan,day,sessions,onClose,onSaved}:{plan:
   {rest?<div className="space-y-3 rounded-[12px_30px_12px_30px] bg-[#33325a] p-5 text-center text-[#f7f6f2]" role="timer" aria-live="polite">
     <p className="text-sm font-bold uppercase tracking-wider text-[#a5ce41]">Descanso</p><p className="text-6xl font-extrabold tabular-nums">{fmt(rest.left)}</p>
     <p className="text-sm">{done<target?`Próxima: série ${done+1} de ${target}`:`Próximo: ${it.name}`}</p>
-    <div className="flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" className="!bg-white !text-[#33325a]" onClick={()=>setRest(r=>r&&{...r,paused:!r.paused})}>{rest.paused?<><Play aria-hidden="true" className="mr-1 h-4 w-4"/>Continuar</>:<><Pause aria-hidden="true" className="mr-1 h-4 w-4"/>Pausar</>}</Button>
-     <Button type="button" variant="outline" className="!bg-white !text-[#33325a]" onClick={()=>setRest(r=>r&&{...r,left:r.left+15,total:r.total+15})}>+15 s</Button>
+    <div className="flex flex-wrap justify-center gap-2"><Button type="button" variant="outline" className="!bg-white !text-[#33325a]" onClick={()=>setRest(r=>r&&{...r,left:r.paused?r.left:Math.max(0,Math.ceil((r.endAt-Date.now())/1000)),paused:!r.paused})}>{rest.paused?<><Play aria-hidden="true" className="mr-1 h-4 w-4"/>Continuar</>:<><Pause aria-hidden="true" className="mr-1 h-4 w-4"/>Pausar</>}</Button>
+     <Button type="button" variant="outline" className="!bg-white !text-[#33325a]" onClick={()=>setRest(r=>r&&{...r,left:Math.max(0,r.paused?r.left:Math.ceil((r.endAt-Date.now())/1000))+15,total:r.total+15})}>+15 s</Button>
+     <Button type="button" variant="outline" className="!bg-white !text-[#33325a]" onClick={()=>setRest(r=>r&&{...r,left:Math.max(1,(r.paused?r.left:Math.ceil((r.endAt-Date.now())/1000))-15)})}>−15 s</Button>
      <Button type="button" className="!bg-[#a5ce41] !text-[#33325a]" onClick={()=>setRest(null)}><SkipForward aria-hidden="true" className="mr-1 h-4 w-4"/>Pular descanso</Button></div></div>
   :<>
+   {restDone&&<div role="alert" className="animate-pulse rounded-[12px_30px_12px_30px] bg-[#a5ce41] p-5 text-center text-[#33325a]"><p className="text-3xl font-extrabold">⏱️ Acabou o descanso!</p><p className="text-lg font-bold">{done<target?`Vamos para a série ${done+1} de ${target}`:'Vamos para o próximo exercício'}</p></div>}
    <SuggestionBox sessions={sessions} name={it.name}/>
    <div className={card+' space-y-3'}><p className="font-extrabold">Série {Math.min(done+1,target)} de {target}</p>
     <div className="grid grid-cols-2 gap-2"><label className="text-sm font-semibold">Repetições feitas<Input inputMode="numeric" maxLength={20} value={draft.reps} onChange={e=>setDraft(d=>({...d,reps:e.target.value}))}/></label>

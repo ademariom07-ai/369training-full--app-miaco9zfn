@@ -194,6 +194,20 @@ const bottomIds:Record<RoleKind,[string,string][]>={
 }
 const Count=({n,label}:{n:number,label:string})=>n>0?<span className="ml-auto min-w-5 rounded-full bg-[#33325a] px-1.5 text-center text-xs font-bold text-[#f7f6f2]" aria-label={n+' '+label}>{n>99?'99+':n}</span>:null
 
+// Tamanho da letra (acessibilidade): aumenta o app inteiro, guardado neste aparelho.
+const FONT_KEY='369:tamanho-letra',fontSteps=[100,115,130,145]
+const readFont=()=>{try{const v=Number(localStorage.getItem(FONT_KEY));return fontSteps.includes(v)?v:100}catch{return 100}}
+function applyFont(v:number){try{document.documentElement.style.fontSize=v===100?'':v+'%'}catch{/* sem documento */}}
+export function FontSizeControl(){
+ const [size,setSize]=React.useState(readFont)
+ React.useEffect(()=>{applyFont(size);try{localStorage.setItem(FONT_KEY,String(size))}catch{/* sem armazenamento */}},[size])
+ const i=fontSteps.indexOf(size),btn='flex h-11 min-w-11 items-center justify-center rounded-full bg-white/70 px-2 font-extrabold text-[#33325a] disabled:opacity-40'
+ return <div className="flex items-center gap-1" role="group" aria-label="Tamanho da letra">
+  <button type="button" className={btn+' text-sm'} disabled={i<=0} aria-label="Diminuir a letra" onClick={()=>setSize(fontSteps[Math.max(0,i-1)])}>A−</button>
+  <button type="button" className={btn+' text-lg'} disabled={i>=fontSteps.length-1} aria-label="Aumentar a letra" onClick={()=>setSize(fontSteps[Math.min(fontSteps.length-1,i+1)])}>A+</button>
+ </div>
+}
+
 export function RoleShell({profile,view,onView,busy,onRefresh,onLogout,children,badges={},specialty}:{specialty?:string|null,profile:Pick<OwnProfile,'role'|'approved'|'display_name'>,view:string,onView:(id:string)=>void,busy:boolean,onRefresh:()=>void,onLogout:()=>void,children:React.ReactNode,badges?:Record<string,number>}){
  const kind=roleKind(profile),menu=menuFor(kind,specialty),current=menu.find(item=>item.id===view)||inicio
  const [help,setHelp]=React.useState(false),[drawer,setDrawer]=React.useState(false)
@@ -222,7 +236,7 @@ export function RoleShell({profile,view,onView,busy,onRefresh,onLogout,children,
   <div className="min-w-0 space-y-5">
    <header className="flex flex-wrap items-center justify-between gap-3 rounded-[12px_30px_12px_30px] bg-[#a5ce41] px-5 py-4 text-[#33325a]">
     <div><p className="text-sm font-semibold">{titles[kind].badge}</p><h1 className="text-2xl font-extrabold">Olá, {firstName(profile.display_name)}</h1></div>
-    <div className="flex items-center gap-2"><p className="text-sm font-semibold">{current.label}</p>
+    <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{current.label}</p><FontSizeControl/>
      {viewHelp(kind,current.id)&&<button type="button" aria-expanded={help} aria-label={'Ajuda: '+current.label} onClick={()=>setHelp(v=>!v)} className="flex h-11 w-11 items-center justify-center rounded-full bg-white/70 text-[#33325a]"><CircleHelp aria-hidden="true" className="h-5 w-5"/></button>}</div>
    </header>
    {help&&viewHelp(kind,current.id)&&<p role="note" className="rounded-[12px_30px_12px_30px] border border-[#a5ce41] bg-[#f3f9e6] p-4">{viewHelp(kind,current.id)}</p>}
