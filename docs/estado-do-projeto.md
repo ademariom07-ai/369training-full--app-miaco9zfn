@@ -37,6 +37,7 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
   (opcional `ROUTINE_MODEL=claude-haiku-5-5` para custo mínimo).
 - Rodar 7 e 8 (encerrar sessões) e conferir a Redirect URL `.../acesso` sem ponto final.
 - Auth › Email: OTP 900 s e senha mínima 10.
+- Auth › proteção contra senhas vazadas ativada (04/12/2026); o app mostra mensagem clara quando o Supabase recusa a senha.
 
 - Gráficos de evolução (aba "Evolução" do aluno; no profissional, em "O que seus alunos fizeram").
 - Conteúdos e e-books: parceiro publica em "Meus conteúdos" (aula, vídeo, dica, e-book, estudo, material; grátis ou pago;
