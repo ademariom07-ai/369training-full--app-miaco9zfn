@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useState} from 'react'
 import {Check,Crown,Lock,Sparkles} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
-import {takeReturnFlag} from '@/lib/supabase/payments'
+import {confirmMpReturn,takeMpReturn,takeReturnFlag} from '@/lib/supabase/payments'
 import {FEATURES,adminGrant,adminListOrders,adminPlanSettings,adminSavePlan,adminSetPlanSettings,buyCredits,centsText,choosePartnerPlan,daysLeft,featureLabels,forgetPlan,
  listPlans,money,myOrders,myPlan,parseCents,sourceLabels,subscribe,type AdminOrder,type Feature,type MyPlan,type Order,type Plan,type PlanSettings,type Tier} from '@/lib/supabase/plans'
 
@@ -58,6 +58,7 @@ export default function MyPlanView({owner}:{owner:string}){
  },[])
  useEffect(()=>{
   const flag=takeReturnFlag('plano')
+  const ret=takeMpReturn();if(ret)void confirmMpReturn(ret,true).then(load)
   if(flag==='ok')setNote('Pagamento aprovado. Seu plano ou seus créditos são liberados em instantes.')
   else if(flag==='pendente')setNote('Pagamento em análise. Avisamos quando for aprovado.')
   else if(flag==='erro')setError('O pagamento não foi concluído. Tente de novo.')

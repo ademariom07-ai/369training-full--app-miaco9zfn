@@ -5,6 +5,8 @@
 //   GET  /pagamentos/oauth?code=&state=                               → volta da autorização do provedor
 //   POST /pagamentos            { acao: "assinar", tier, period }     → plano da 369 (mensal/anual), pago à 369
 //   POST /pagamentos            { acao: "creditos", quantidade }      → usos extras de IA, pagos à 369
+//   POST /pagamentos            { acao: "conferir", payment_id, appointment_id | plano: true } → confere na volta do pagamento
+//                               (reserva do aviso automático: se o aviso falhar, o pagamento confirma quando a pessoa volta ao app)
 //   POST /pagamentos/webhook?pro=<id>                                 → aviso do provedor; a função CONFERE o pagamento
 //                                                                       direto na API do provedor antes de confirmar
 //   POST /pagamentos/webhook?plat=1                                   → aviso de pagamento de plano ou créditos (conta da 369)
@@ -178,8 +180,10 @@ Deno.serve(async (req) => {
     const type = String(body.type ?? url.searchParams.get('type') ?? url.searchParams.get('topic') ?? '')
     const dataId = String((body.data as { id?: unknown } | undefined)?.id ?? url.searchParams.get('data.id') ?? url.searchParams.get('id') ?? '')
     if ((!plat && !uuid.test(pro)) || !dataId || (type && type !== 'payment')) return new Response('ok')
+    // A assinatura só é registrada: o que vale é sempre a consulta ao Mercado Pago logo abaixo (um aviso falso não confirma nada).
+    // Assim, um segredo errado ou um aviso sem assinatura não deixa um pagamento real sem confirmação.
     const secret = Deno.env.get('MP_WEBHOOK_SECRET')
-    if (secret && !(await validMpSignature(secret, req.headers.get('x-signature'), req.headers.get('x-request-id'), dataId))) return new Response('assinatura inválida', { status: 401 })
+    if (secret && !(await validMpSignature(secret, req.headers.get('x-signature'), req.headers.get('x-request-id'), dataId))) console.warn('pagamentos webhook: assinatura não conferiu', plat ? '369' : 'parceiro', dataId)
     if (plat) {
       try {
         const pay = await mercadopago.getPayment(await platformToken(), dataId)
@@ -206,7 +210,7 @@ Deno.serve(async (req) => {
   const user = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data: auth } = jwt ? await user.auth.getUser(jwt) : { data: { user: null } }
   if (!auth.user || auth.user.is_anonymous) return json(401, { message: 'Entre na sua conta.' })
-  let body: { acao?: string; appointment_id?: string; tipo?: string; tier?: string; period?: string; quantidade?: number } = {}
+  let body: { acao?: string; appointment_id?: string; tipo?: string; tier?: string; period?: string; quantidade?: number; payment_id?: string; plano?: boolean } = {}
   try { body = await req.json() } catch { return json(400, { message: 'Pedido inválido.' }) }
 
   if (body.acao === 'conectar') {
@@ -242,6 +246,35 @@ Deno.serve(async (req) => {
       return json(502, { message: 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.' })
     }
   }
+  // Volta do pagamento: confere direto no Mercado Pago (o mesmo que o aviso automático faria).
+  if (body.acao === 'conferir') {
+    const pid = String(body.payment_id ?? '')
+    if (!/^\d{1,20}$/.test(pid)) return json(400, { message: 'Pagamento inválido.' })
+    try {
+      if (body.plano) {
+        const pay = await mercadopago.getPayment(await platformToken(), pid)
+        const ref = pay.reference.startsWith('ord:') ? pay.reference.slice(4) : ''
+        if (!uuid.test(ref)) return json(409, { message: 'Pagamento não reconhecido.' })
+        const { data: o } = await db.from('platform_orders').select('user_id').eq('id', ref).maybeSingle()
+        if (!o || o.user_id !== auth.user.id) return json(409, { message: 'Pagamento não reconhecido.' })
+        await db.rpc('plan_worker_result', { p_order: ref, p_provider: 'mercadopago', p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents })
+        return json(200, { status: pay.status })
+      }
+      if (!uuid.test(String(body.appointment_id))) return json(400, { message: 'Agendamento inválido.' })
+      const { data: a } = await db.from('appointments').select('professional_id, student_id').eq('id', body.appointment_id!).maybeSingle()
+      if (!a || a.student_id !== auth.user.id) return json(409, { message: 'Pagamento não reconhecido.' })
+      const t = await tokenOf(a.professional_id)
+      if (!t) return json(409, { message: 'Pagamento não reconhecido.' })
+      const pay = await t.provider.getPayment(t.token, pid)
+      if (pay.appointment_id !== body.appointment_id) return json(409, { message: 'Pagamento não reconhecido.' })
+      await db.rpc('pay_worker_result', { p_appointment: pay.appointment_id, p_provider: t.provider.name, p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents, p_pro: a.professional_id })
+      return json(200, { status: pay.status })
+    } catch (err) {
+      console.error('pagamentos conferir', (err as Error).message)
+      return json(502, { message: 'Não foi possível conferir agora. O aviso do Mercado Pago ainda pode confirmar sozinho.' })
+    }
+  }
+
   // Planos e créditos: pagos à 369.
   if (body.acao === 'assinar' || body.acao === 'creditos') {
     if (!Deno.env.get('MP_PLATFORM_ACCESS_TOKEN') && (!Deno.env.get('MP_CLIENT_ID') || !Deno.env.get('MP_CLIENT_SECRET'))) return json(503, { message: 'Os pagamentos da 369 ainda não foram configurados.' })

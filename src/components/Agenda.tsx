@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react'
 import {CalendarCheck,CalendarDays,ChevronLeft,ChevronRight,Clock,Settings2,Tag} from 'lucide-react'
 import {Button} from '@/components/ui/button'
-import {adminPaymentSettings,adminSetPaymentFee,connectPayments,disconnectPayments,myPaymentAccount,myPaymentOptions,myPaymentStatement,payClass,payDeposit,providerLabels,takeReturnFlag,type PaymentAccount,type PaymentOption,type StatementRow} from '@/lib/supabase/payments'
+import {confirmMpReturn,takeMpReturn,adminPaymentSettings,adminSetPaymentFee,connectPayments,disconnectPayments,myPaymentAccount,myPaymentOptions,myPaymentStatement,payClass,payDeposit,providerLabels,takeReturnFlag,type PaymentAccount,type PaymentOption,type StatementRow} from '@/lib/supabase/payments'
 import {Input} from '@/components/ui/input'
 import {ALL_HOURS,addDays,bookAppointment,bookableServices,bookableSlots,busyHours,cancelMyAppointment,dayLabel,depositOf,hourLabel,lateCancel,listMyServices,modeLabels,money,myAgendaSettings,
  myAppointments,parseMoney,proAgendaDays,proAppointments,proBook,proSetAppointment,saveAgendaDay,saveAgendaSettings,saveService,spDay,spToday,statusLabels,timeLabel,
@@ -257,6 +257,8 @@ function PayButton({id,amount,full=false,rest=false,outline=false}:{id:string,am
 export function MyAppointments({owner}:{owner:string}){
  const [list,setList]=useState<MyAppointment[]|null>(null),[error,setError]=useState(''),[opts,setOpts]=useState<Record<string,PaymentOption>>({}),[flag]=useState(()=>takeReturnFlag('pagamento'))
  const load=useCallback(()=>{myAppointments().then(setList).catch(err=>{setList([]);setError(errorText(err,'Não foi possível carregar.'))});myPaymentOptions().then(setOpts).catch(()=>{})},[])
+ const [ret]=useState(()=>takeMpReturn())
+ useEffect(()=>{if(ret)void confirmMpReturn(ret,false).then(load)},[ret,load])
  useEffect(()=>{if(flag!=='ok'&&flag!=='pendente')return;const t=setInterval(load,8000);const stop=setTimeout(()=>clearInterval(t),90000);return()=>{clearInterval(t);clearTimeout(stop)}},[flag,load])
  useEffect(()=>{load()},[owner,load])
  async function cancel(a:MyAppointment){const late=lateCancel(a.starts_at,a.cancel_hours)

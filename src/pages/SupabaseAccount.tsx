@@ -82,7 +82,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  const [state,setState]=useState(initial),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[message,setMessage]=useState(''),[links,setLinks]=useState<ParticipantLink[]>([]),[linkError,setLinkError]=useState(''),[linksLoading,setLinksLoading]=useState(false),[linkPage,setLinkPage]=useState(1),[ending,setEnding]=useState<ParticipantLink|null>(null),[linkOwner,setLinkOwner]=useState<string|null>(null)
  const [mode,setMode]=useState<'login'|'signup'|'recover'>(()=>{try{return new URLSearchParams(window.location.search).get('perfil')==='parceiro'?'signup':'login'}catch{return 'login'}}),[confirmation,setConfirmation]=useState(''),[notice,setNotice]=useState('')
  const [fullName,setFullName]=useState(''),[phone,setPhone]=useState(''),[code,setCode]=useState(''),[codeSent,setCodeSent]=useState(false)
- const [view,setView]=useState(()=>typeof window==='undefined'?'':decodeURIComponent(window.location.hash.slice(1)))
+ const [view,setView]=useState(()=>typeof window==='undefined'?'':decodeURIComponent(window.location.hash.slice(1)).split(/[?&]/)[0])
  const [specialty,setSpecialty]=useState<string|null>(null)
  const [aiStudent,setAiStudent]=useState<string|null>(null)
  const [hubStudent,setHubStudent]=useState<string|null>(null)

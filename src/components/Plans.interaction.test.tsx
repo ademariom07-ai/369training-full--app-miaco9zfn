@@ -4,7 +4,7 @@ import {createRoot,type Root} from 'react-dom/client'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
 const api=vi.hoisted(()=>({myPlan:vi.fn(),listPlans:vi.fn(),myOrders:vi.fn(),choose:vi.fn(),subscribe:vi.fn(),buy:vi.fn()}))
 vi.mock('@/lib/supabase/plans',async orig=>({...(await orig() as object),myPlan:api.myPlan,listPlans:api.listPlans,myOrders:api.myOrders,choosePartnerPlan:api.choose,subscribe:api.subscribe,buyCredits:api.buy,forgetPlan:vi.fn()}))
-vi.mock('@/lib/supabase/payments',()=>({takeReturnFlag:()=>null}))
+vi.mock('@/lib/supabase/payments',()=>({takeReturnFlag:()=>null,takeMpReturn:()=>null,confirmMpReturn:async()=>{}}))
 import MyPlanView,{PlanGate} from './Plans'
 import {daysLeft,parseCents} from '@/lib/supabase/plans'
 const owner='11111111-1111-4111-8111-111111111111'

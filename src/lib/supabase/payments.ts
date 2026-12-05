@@ -50,6 +50,22 @@ export async function adminPaymentSettings(client:Client=getSupabaseClient()){
  return (Array.isArray(rows)?rows[0]:rows) as {fee_percent:number,connected_partners:number,paid_last_30d:number}
 }
 export async function adminSetPaymentFee(percent:number,client:Client=getSupabaseClient()){await call(client,()=>client.rpc('admin_set_payment_fee',{p_percent:percent}),'Não foi possível salvar.',true)}
+// Volta do Mercado Pago: ele acrescenta payment_id (ou collection_id) e external_reference ao endereço.
+// Lê, limpa do endereço e pede à função para conferir direto no Mercado Pago — reserva caso o aviso automático falhe.
+const MP_PARAMS=['payment_id','collection_id','collection_status','status','external_reference','merchant_order_id','preference_id','site_id','processing_mode','merchant_account_id','payment_type']
+export function takeMpReturn(){
+ try{const u=new URL(window.location.href)
+  // Alguns retornos põem os parâmetros depois do "#agenda" (ex.: #agenda?payment_id=…): traz para a busca e limpa o "#".
+  const cut=u.hash.search(/[?&]/);if(cut>0){new URLSearchParams(u.hash.slice(cut+1)).forEach((v,k)=>u.searchParams.set(k,v));u.hash=u.hash.slice(0,cut)}
+  const id=u.searchParams.get('payment_id')||u.searchParams.get('collection_id'),ref=u.searchParams.get('external_reference')
+  if(!MP_PARAMS.some(k=>u.searchParams.has(k))){if(cut>0)window.history.replaceState(null,'',u.pathname+u.search+u.hash);return null}
+  MP_PARAMS.forEach(k=>u.searchParams.delete(k));window.history.replaceState(null,'',u.pathname+u.search+u.hash)
+  return id&&/^\d{1,20}$/.test(id)?{payment_id:id,reference:ref}:null}catch{return null}
+}
+export async function confirmMpReturn(ret:{payment_id:string,reference:string|null},plano:boolean,client:Client=getSupabaseClient()){
+ if(!plano&&!(ret.reference&&/^[0-9a-f-]{36}$/i.test(ret.reference)))return
+ try{await verifiedIdentity(client);await client.functions.invoke('pagamentos',{body:plano?{acao:'conferir',payment_id:ret.payment_id,plano:true}:{acao:'conferir',payment_id:ret.payment_id,appointment_id:ret.reference}})}catch{/* o aviso automático ainda confirma */}
+}
 // Lê e limpa o aviso de volta do provedor (?mp=ok, ?pagamento=ok) do endereço.
 export function takeReturnFlag(name:'mp'|'pagamento'|'plano'){
  try{const u=new URL(window.location.href),v=u.searchParams.get(name);if(!v)return null;u.searchParams.delete(name);window.history.replaceState(null,'',u.pathname+u.search+u.hash);return v}catch{return null}
