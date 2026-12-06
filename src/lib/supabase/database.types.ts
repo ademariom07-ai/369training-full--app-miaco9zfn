@@ -838,7 +838,7 @@ export type Database = {
       mark_menu_seen: { Args: { p_area: string }; Returns: undefined }
       my_payment_account: { Args: Record<string, never>; Returns: { provider: string | null; account_id: string | null; status: string; connected_at: string | null; fee_percent: number }[] }
       disconnect_payment_account: { Args: Record<string, never>; Returns: undefined }
-      my_payment_options: { Args: Record<string, never>; Returns: { appointment_id: string; can_pay_online: boolean; paid: boolean; pending_url: string | null; can_pay_full: boolean; full_cents: number; paid_cents: number; booking_fee_cents: number; booking_due: boolean; partner_online: boolean }[] }
+      my_payment_options: { Args: Record<string, never>; Returns: { appointment_id: string; can_pay_online: boolean; paid: boolean; pending_url: string | null; can_pay_full: boolean; full_cents: number; paid_cents: number; booking_fee_cents: number; booking_due: boolean; partner_online: boolean; advance_cents: number }[] }
       my_payment_statement: { Args: { p_month: string | null }; Returns: { payment_id: string; paid_at: string; student_name: string; service_name: string; starts_at: string; kind: string; status: string; amount_cents: number; fee_cents: number; net_cents: number }[] }
       admin_payment_settings: { Args: Record<string, never>; Returns: { fee_percent: number; connected_partners: number; paid_last_30d: number }[] }
       admin_set_payment_fee: { Args: { p_percent: number }; Returns: undefined }

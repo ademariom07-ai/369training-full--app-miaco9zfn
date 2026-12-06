@@ -5,7 +5,7 @@
 //   GET  /pagamentos/oauth?code=&state=                               → volta da autorização do provedor
 //   POST /pagamentos            { acao: "assinar", tier, period }     → plano da 369 (mensal/anual), pago à 369
 //   POST /pagamentos            { acao: "creditos", quantidade }      → usos extras de IA, pagos à 369
-//   POST /pagamentos            { acao: "reservar", appointment_id }  → reserva de R$ 1 do agendamento (Pix/cartão), paga à 369
+//   POST /pagamentos            { acao: "reservar", appointment_id }  → sinal (parceiro sem Mercado Pago) ou reserva de R$ 1, pagos à 369
 //   POST /pagamentos            { acao: "conferir", payment_id, appointment_id | plano: true } → confere na volta do pagamento
 //                               (reserva do aviso automático: se o aviso falhar, o pagamento confirma quando a pessoa volta ao app)
 //   POST /pagamentos/webhook?pro=<id>                                 → aviso do provedor; a função CONFERE o pagamento
@@ -283,7 +283,7 @@ Deno.serve(async (req) => {
     if (!Deno.env.get('MP_PLATFORM_ACCESS_TOKEN') && (!Deno.env.get('MP_CLIENT_ID') || !Deno.env.get('MP_CLIENT_SECRET'))) return json(503, { message: 'Os pagamentos da 369 ainda não foram configurados.' })
     const { data } = await db.rpc('booking_worker_order', { p_appointment: body.appointment_id, p_student: auth.user.id })
     const order = Array.isArray(data) ? data[0] : null
-    if (!order) return json(409, { message: 'Este agendamento não tem reserva a pagar.' })
+    if (!order) return json(409, { message: 'Este agendamento não tem valor a pagar pelo app.' })
     try {
       const c = await platformCheckout(await platformToken(), { order_id: order.order_id, title: `${order.title} — 369 WELLNESS`, amount_cents: order.amount_cents, payer_email: order.payer_email, back: 'agenda' })
       await db.rpc('plan_worker_save_checkout', { p_order: order.order_id, p_checkout_id: c.id, p_url: c.url })

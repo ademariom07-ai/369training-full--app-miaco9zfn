@@ -106,12 +106,13 @@ function Rules(){
   <div className="grid grid-cols-2 gap-3">
    <label className="block text-sm font-semibold">Antecedência mínima (horas)<Input inputMode="numeric" maxLength={3} value={s.min_notice_hours} onChange={e=>setS({...s,min_notice_hours:Number(e.target.value.replace(/\D/g,'')||0)})}/></label>
    <label className="block text-sm font-semibold">Cancelar sem perder o sinal até (horas antes)<Input inputMode="numeric" maxLength={3} value={s.cancel_hours} onChange={e=>setS({...s,cancel_hours:Number(e.target.value.replace(/\D/g,'')||0)})}/></label></div>
-  <label className="block text-sm font-semibold">Como pagar o sinal (aparece para o aluno depois de agendar)<textarea className={field} rows={2} maxLength={400} placeholder="ex.: PIX para a chave seu@email.com e envie o comprovante pelo chat." value={s.payment_info??''} onChange={e=>setS({...s,payment_info:e.target.value})}/></label>
+  <label className="block text-sm font-semibold">Como pagar o sinal por fora (só se o pagamento pelo app estiver fora do ar)<textarea className={field} rows={2} maxLength={400} placeholder="ex.: PIX para a chave seu@email.com e envie o comprovante pelo chat." value={s.payment_info??''} onChange={e=>setS({...s,payment_info:e.target.value})}/></label>
   <div className="space-y-1 rounded-md bg-[#f7f6f2] p-3 text-xs text-[#33325a]"><p className="font-bold">Reserva e tarifa da 369</p>
    <p>O <b>sinal (adiantamento) é você quem define</b> em cada serviço, em % do valor. O mínimo é <b>R$ 1</b>: com 0% (ou um sinal menor que R$ 1), o aluno paga só a reserva de R$ 1 por Pix ou cartão no app para garantir o horário.</p>
    <p>Esse R$ 1 vai para a 369 e <b>faz parte do preço</b> da aula (aula de R$ 100 = R$ 1 para a 369 + R$ 99 para você). Ele já é a primeira parte da sua tarifa por serviço.</p>
    <p>Quando você marca a aula como <b>concluída</b>, o que faltar da tarifa do seu plano sai da sua <b>Carteira</b>: Básico (R$ 1) nada mais; Pro (R$ 2) mais R$ 1; Premium (R$ 3) mais R$ 2. No <b>Pro Parceiro</b> não há reserva nem tarifa.</p>
-   <p>Se o aluno pagar o sinal pelo app (Mercado Pago conectado), a reserva já vai junto e o horário confirma sozinho. Se você cancelar uma aula com reserva paga, o R$ 1 volta para a carteira do aluno.</p>
+   <p>O aluno paga o sinal <b>pelo app</b> (Pix ou cartão) e o horário confirma sozinho. Com Mercado Pago conectado, o dinheiro cai direto na sua conta. Sem Mercado Pago, a 369 recebe e coloca o sinal (menos o R$ 1) na sua <b>Carteira</b>, de onde você saca por Pix.</p>
+   <p>Cancelamentos: se você cancelar, tudo o que o aluno pagou volta para a carteira dele. Se o aluno cancelar dentro do seu prazo, o sinal volta para ele (menos o R$ 1); fora do prazo, o sinal fica com você.</p>
    <p>O aluno que paga a aula pelo app ganha <b>+1 ponto</b> no ranking quando ela é concluída. O seu cashback do ranking também cai na Carteira.</p></div>
   {error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
   <Button type="submit" disabled={busy}>Salvar regras</Button>
@@ -126,7 +127,7 @@ function AppointmentCard({a,onChanged}:{a:ProAppointment,onChanged:()=>void}){
   <p className="flex flex-wrap items-center gap-2"><b>{timeLabel(a.starts_at)}–{timeLabel(a.ends_at)}</b><span>{a.student_name}</span><Badge status={a.status}/></p>
   <p className="text-sm text-[#626274]">{a.service_name} · {modeLabels[a.mode]} · {money(a.price_cents)}{a.deposit_cents>0&&` · sinal ${money(a.deposit_cents)}`}{a.origin==='isis'&&' · agendado pela Ísis'}{a.origin==='profissional'&&' · agendado por você'}</p>
   {(a.paid_cents??0)>0&&<p className="text-sm font-semibold text-[#4d6b14]">✓ Pago pelo app: {money(a.paid_cents!)}{a.booking_paid&&' (inclui a reserva)'}</p>}
-  {a.status==='aguardando_sinal'&&(a.booking_fee_cents??0)>0&&!a.booking_paid&&<p className="text-xs text-[#626274]">Aguardando o aluno pagar a reserva pelo app. Se ele pagar o sinal direto a você, confirme abaixo.</p>}
+  {a.status==='aguardando_sinal'&&(a.booking_fee_cents??0)>0&&!a.booking_paid&&<p className="text-xs text-[#626274]">Aguardando o aluno pagar pelo app (o sinal cai na sua Carteira). Se ele pagar direto a você, confirme abaixo.</p>}
   {a.note&&<p className="text-sm">“{a.note}”</p>}{a.cancel_reason&&<p className="text-sm">Motivo: {a.cancel_reason}</p>}
   {error&&<p role="alert" className="text-sm">{error}</p>}
   <div className="flex flex-wrap gap-2">
@@ -257,16 +258,18 @@ function StillDue({id,deposit,o,info}:{id:string,deposit:number,o:PaymentOption|
  const rest=Math.max(0,deposit-(o?.paid_cents??0)),manual=info||'Combine o pagamento pelo chat com o profissional.'
  if(o?.can_pay_online)return <div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Falta o sinal de <b>{money(rest)}</b> para confirmar. Pague agora por Pix ou cartão: o horário confirma sozinho.{o.booking_due&&' A reserva já vai junto.'}</p>
   <PayButton id={id} amount={rest}/>{o.can_pay_full&&<PayButton id={id} amount={o.full_cents} full outline/>}<p className="text-xs font-semibold text-[#4d6b14]">⭐ Pagando pelo app você ganha +1 ponto no ranking quando a aula for concluída.</p></div>
- if(o?.booking_due)return <div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Para garantir o horário, pague a <b>reserva de {money(o.booking_fee_cents)}</b> (Pix ou cartão). Ela já faz parte do valor da aula.</p>
-  {rest>o.booking_fee_cents&&<p>Depois, falta o restante do sinal: <b>{money(rest-o.booking_fee_cents)}</b>. {manual}</p>}<BookingButton id={id} amount={o.booking_fee_cents}/></div>
+ if(o?.booking_due){const due=o.advance_cents||o.booking_fee_cents,sinal=due>o.booking_fee_cents
+  return <div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm">{sinal?<p>Falta o sinal de <b>{money(due)}</b> para confirmar. Pague agora por Pix ou cartão: o horário confirma sozinho.</p>
+   :<p>Para garantir o horário, pague a <b>reserva de {money(due)}</b> (Pix ou cartão). Ela já faz parte do valor da aula.</p>}
+   <BookingButton id={id} amount={due} sinal={sinal}/>{sinal&&<p className="text-xs font-semibold text-[#4d6b14]">⭐ Pagando pelo app você ganha +1 ponto no ranking quando a aula for concluída.</p>}</div>}
  return <div className="space-y-1 rounded-md bg-amber-50 p-2 text-sm">{o&&o.booking_fee_cents>0&&<p className="font-semibold text-[#4d6b14]">✓ Reserva paga</p>}
   <p>Falta o sinal de <b>{money(rest)}</b>. {manual} Assim que o profissional confirmar, você recebe um aviso.</p></div>
 }
-function BookingButton({id,amount}:{id:string,amount:number}){
+function BookingButton({id,amount,sinal=false}:{id:string,amount:number,sinal?:boolean}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  async function pay(){setBusy(true);setError('');try{await payBooking(id)}catch(err){setError(errorText(err,'Não foi possível abrir o pagamento.'));setBusy(false)}}
- return <div className="space-y-1"><Button type="button" disabled={busy} onClick={()=>void pay()}>{busy?'Abrindo o pagamento…':`Pagar reserva de ${money(amount)} (Pix ou cartão)`}</Button>{error&&<p role="alert" className="text-sm">{error}</p>}
-  <p className="text-xs text-[#626274]">Você vai para a página segura do Mercado Pago (369 WELLNESS).</p></div>
+ return <div className="space-y-1"><Button type="button" disabled={busy} onClick={()=>void pay()}>{busy?'Abrindo o pagamento…':`Pagar ${sinal?'sinal':'reserva'} de ${money(amount)} (Pix ou cartão)`}</Button>{error&&<p role="alert" className="text-sm">{error}</p>}
+  <p className="text-xs text-[#626274]">Você vai para a página segura do Mercado Pago (369 WELLNESS){sinal?'. A 369 repassa ao profissional.':'.'}</p></div>
 }
 
 function PayButton({id,amount,full=false,rest=false,outline=false}:{id:string,amount:number,full?:boolean,rest?:boolean,outline?:boolean}){

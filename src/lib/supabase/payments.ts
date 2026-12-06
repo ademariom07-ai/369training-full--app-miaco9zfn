@@ -6,7 +6,7 @@ import {verifiedIdentity,assertSessionUnchanged} from './profiles'
 // Sinal pago online direto na conta do parceiro (migração 20261211120000 + Edge Function "pagamentos").
 type Client=SupabaseClient<Database>
 export type PaymentAccount={provider:string|null,account_id:string|null,status:'conectado'|'desconectado'|'erro'|'nao_conectado',connected_at:string|null,fee_percent:number}
-export type PaymentOption={appointment_id:string,can_pay_online:boolean,paid:boolean,pending_url:string|null,can_pay_full:boolean,full_cents:number,paid_cents:number,booking_fee_cents:number,booking_due:boolean,partner_online:boolean}
+export type PaymentOption={appointment_id:string,can_pay_online:boolean,paid:boolean,pending_url:string|null,can_pay_full:boolean,full_cents:number,paid_cents:number,booking_fee_cents:number,booking_due:boolean,partner_online:boolean,advance_cents?:number}
 export type StatementRow={payment_id:string,paid_at:string,student_name:string,service_name:string,starts_at:string,kind:'sinal'|'aula',status:string,amount_cents:number,fee_cents:number,net_cents:number}
 export const providerLabels:Record<string,string>={mercadopago:'Mercado Pago',asaas:'Asaas'}
 const known=['Comissão de 0 a 30%.','A agenda é para parceiros aprovados.']
@@ -35,7 +35,7 @@ export async function connectPayments(client:Client=getSupabaseClient()){window.
 export async function payDeposit(appointmentId:string,client:Client=getSupabaseClient()){window.location.assign(await invoke({acao:'pagar',appointment_id:appointmentId},'Não foi possível abrir o pagamento.',client))}
 // Aluno: paga a aula inteira (ou o que falta depois do sinal). A taxa da 369 sai no split; o resto vai para o profissional.
 export async function payClass(appointmentId:string,client:Client=getSupabaseClient()){window.location.assign(await invoke({acao:'pagar',tipo:'aula',appointment_id:appointmentId},'Não foi possível abrir o pagamento.',client))}
-// Aluno: paga a reserva de R$ 1 do agendamento (Pix ou cartão, à 369). Faz parte do preço da aula.
+// Aluno: paga à 369 o sinal (parceiro sem Mercado Pago: a parte dele vai para a carteira) ou só a reserva de R$ 1.
 export async function payBooking(appointmentId:string,client:Client=getSupabaseClient()){window.location.assign(await invoke({acao:'reservar',appointment_id:appointmentId},'Não foi possível abrir o pagamento.',client))}
 // Parceiro: extrato do mês (pago, taxa da 369 e líquido).
 export async function myPaymentStatement(month:string|null,client:Client=getSupabaseClient()):Promise<StatementRow[]>{
@@ -45,7 +45,7 @@ export async function myPaymentStatement(month:string|null,client:Client=getSupa
 export async function myPaymentOptions(client:Client=getSupabaseClient()):Promise<Record<string,PaymentOption>>{
  const {data,error}=await client.rpc('my_payment_options')
  if(error||!Array.isArray(data))return {}
- return Object.fromEntries((data as PaymentOption[]).map(o=>[o.appointment_id,{...o,can_pay_full:!!o.can_pay_full,full_cents:Number(o.full_cents)||0,paid_cents:Number(o.paid_cents)||0,booking_fee_cents:Number(o.booking_fee_cents)||0,booking_due:!!o.booking_due,partner_online:!!o.partner_online}]))
+ return Object.fromEntries((data as PaymentOption[]).map(o=>[o.appointment_id,{...o,can_pay_full:!!o.can_pay_full,full_cents:Number(o.full_cents)||0,paid_cents:Number(o.paid_cents)||0,booking_fee_cents:Number(o.booking_fee_cents)||0,booking_due:!!o.booking_due,partner_online:!!o.partner_online,advance_cents:Number(o.advance_cents)||0}]))
 }
 export async function adminPaymentSettings(client:Client=getSupabaseClient()){
  const rows=await call(client,()=>client.rpc('admin_payment_settings'),'Não foi possível carregar.')

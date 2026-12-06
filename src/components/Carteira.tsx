@@ -23,8 +23,8 @@ export default function MyWallet({partner=false}:{partner?:boolean}){
  return <section className="space-y-3" aria-label="Carteira"><h2 className="text-xl font-bold">Carteira</h2>
   <div className={card+' space-y-1'+(neg?' border-amber-400':' border-[#a5ce41]')}><p className="text-sm text-[#626274]">Saldo</p><p className={'text-3xl font-extrabold tabular-nums'+(neg?' text-[#b42318]':'')}>{money(w.balance_cents)}</p>
    {w.pending_payout_cents>0&&<p className="text-sm">Saque em análise: {money(w.pending_payout_cents)}</p>}
-   <p className="text-xs text-[#626274]">{partner?'Entram aqui o seu cashback do ranking e créditos. Saem as tarifas da 369 das aulas concluídas (o que faltar depois da reserva de R$ 1). Se ficar negativo, o próximo cashback cobre.'
-    :'Entram aqui o seu cashback do ranking e reservas devolvidas quando o profissional cancela.'}</p></div>
+   <p className="text-xs text-[#626274]">{partner?'Entram aqui o seu cashback do ranking e os sinais que os alunos pagam pelo app (sem Mercado Pago conectado). Saem as tarifas da 369 das aulas concluídas (o que faltar depois da reserva de R$ 1). Se ficar negativo, o próximo cashback cobre.'
+    :'Entram aqui o seu cashback do ranking e valores devolvidos quando uma aula é cancelada.'}</p></div>
   {w.balance_cents>=w.min_payout_cents&&!pending?<form className={card+' space-y-2'} onSubmit={e=>{e.preventDefault();void withdraw()}}><h3 className="font-extrabold">Sacar por Pix</h3>
    <div className="grid gap-2 sm:grid-cols-2"><label className="block text-sm font-semibold">Valor (mínimo {money(w.min_payout_cents)})<Input inputMode="decimal" placeholder="ex.: 25,00" maxLength={12} value={amount} onChange={e=>setAmount(e.target.value)}/></label>
     <label className="block text-sm font-semibold">Chave Pix<Input maxLength={140} placeholder="CPF, e-mail, celular ou chave aleatória" value={pix} onChange={e=>setPix(e.target.value)}/></label></div>

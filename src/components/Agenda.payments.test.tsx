@@ -31,14 +31,14 @@ it('aluno paga a aula inteira, o restante depois do sinal, e vê aula paga',asyn
  await act(async()=>Array.from(host.querySelectorAll('button')).find(b=>norm(b.textContent).startsWith('Pagar o restante'))!.click())
  expect(api.full).toHaveBeenCalledWith('a2');expect(api.dep).not.toHaveBeenCalled()
 })
-it('parceiro sem Mercado Pago: aluno paga a reserva de R$ 1 e vê o restante do sinal',async()=>{
+it('parceiro sem Mercado Pago: aluno paga o sinal inteiro pelo app (via 369)',async()=>{
  api.appts.mockResolvedValue([{...base,appointment_id:'b1',service_name:'Treino',starts_at:future(48),ends_at:future(49),price_cents:10000,deposit_cents:3000,status:'aguardando_sinal',payment_info:'PIX: chave@x.com'}])
- api.opts.mockResolvedValue({b1:{appointment_id:'b1',can_pay_online:false,paid:false,pending_url:null,can_pay_full:false,full_cents:10000,paid_cents:0,booking_fee_cents:100,booking_due:true,partner_online:false}})
+ api.opts.mockResolvedValue({b1:{appointment_id:'b1',can_pay_online:false,paid:false,pending_url:null,can_pay_full:false,full_cents:10000,paid_cents:0,booking_fee_cents:100,booking_due:true,partner_online:false,advance_cents:3000}})
  api.book.mockResolvedValue(undefined)
  await act(async()=>root.render(<MyAppointments owner="u"/>))
  const t=norm(host.textContent)
- expect(t).toContain('reserva de R$ 1,00');expect(t).toContain('restante do sinal: R$ 29,00');expect(t).toContain('PIX: chave@x.com')
- await act(async()=>Array.from(host.querySelectorAll('button')).find(b=>norm(b.textContent).startsWith('Pagar reserva'))!.click())
+ expect(t).toContain('Falta o sinal de R$ 30,00');expect(t).toContain('+1 ponto');expect(t).not.toContain('PIX: chave@x.com')
+ await act(async()=>Array.from(host.querySelectorAll('button')).find(b=>norm(b.textContent).startsWith('Pagar sinal de R$ 30'))!.click())
  expect(api.book).toHaveBeenCalledWith('b1');expect(api.dep).not.toHaveBeenCalled()
 })
 it('parceiro vê o extrato com taxa da 369 e líquido',async()=>{
