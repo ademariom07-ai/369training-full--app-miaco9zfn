@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react'
 import {CalendarCheck,CalendarDays,ChevronLeft,ChevronRight,Clock,Settings2,Tag} from 'lucide-react'
 import {Button} from '@/components/ui/button'
-import {confirmMpReturn,takeMpReturn,adminPaymentSettings,adminSetPaymentFee,connectPayments,disconnectPayments,myPaymentAccount,myPaymentOptions,myPaymentStatement,payClass,payDeposit,providerLabels,takeReturnFlag,type PaymentAccount,type PaymentOption,type StatementRow} from '@/lib/supabase/payments'
+import {confirmMpReturn,takeMpReturn,adminPaymentSettings,adminSetPaymentFee,connectPayments,disconnectPayments,myPaymentAccount,myPaymentOptions,myPaymentStatement,payBooking,payClass,payDeposit,providerLabels,takeReturnFlag,type PaymentAccount,type PaymentOption,type StatementRow} from '@/lib/supabase/payments'
 import {Input} from '@/components/ui/input'
 import {ALL_HOURS,addDays,bookAppointment,bookableServices,bookableSlots,busyHours,cancelMyAppointment,dayLabel,depositOf,hourLabel,lateCancel,listMyServices,modeLabels,money,myAgendaSettings,
  myAppointments,parseMoney,proAgendaDays,proAppointments,proBook,proSetAppointment,saveAgendaDay,saveAgendaSettings,saveService,spDay,spToday,statusLabels,timeLabel,
@@ -107,7 +107,11 @@ function Rules(){
    <label className="block text-sm font-semibold">Antecedência mínima (horas)<Input inputMode="numeric" maxLength={3} value={s.min_notice_hours} onChange={e=>setS({...s,min_notice_hours:Number(e.target.value.replace(/\D/g,'')||0)})}/></label>
    <label className="block text-sm font-semibold">Cancelar sem perder o sinal até (horas antes)<Input inputMode="numeric" maxLength={3} value={s.cancel_hours} onChange={e=>setS({...s,cancel_hours:Number(e.target.value.replace(/\D/g,'')||0)})}/></label></div>
   <label className="block text-sm font-semibold">Como pagar o sinal (aparece para o aluno depois de agendar)<textarea className={field} rows={2} maxLength={400} placeholder="ex.: PIX para a chave seu@email.com e envie o comprovante pelo chat." value={s.payment_info??''} onChange={e=>setS({...s,payment_info:e.target.value})}/></label>
-  <p className="text-xs text-[#626274]">Por enquanto a 369 não cobra nem repassa valores: o sinal é pago direto a você, e você confirma o agendamento quando receber.</p>
+  <div className="space-y-1 rounded-md bg-[#f7f6f2] p-3 text-xs text-[#33325a]"><p className="font-bold">Reserva e tarifa da 369</p>
+   <p>Cada aula agendada pelo aluno tem uma <b>reserva de R$ 1</b>, paga por Pix ou cartão no app. Ela <b>faz parte do preço</b> da aula (aula de R$ 100 = R$ 1 de reserva + R$ 99 para você) e já é a primeira parte da sua tarifa por serviço.</p>
+   <p>Quando você marca a aula como <b>concluída</b>, o que faltar da tarifa do seu plano sai da sua <b>Carteira</b>: Básico (R$ 1) nada mais; Pro (R$ 2) mais R$ 1; Premium (R$ 3) mais R$ 2. No <b>Pro Parceiro</b> não há reserva nem tarifa.</p>
+   <p>Se o aluno pagar o sinal pelo app (Mercado Pago conectado), a reserva já vai junto e o horário confirma sozinho. Se você cancelar uma aula com reserva paga, o R$ 1 volta para a carteira do aluno.</p>
+   <p>O aluno que paga a aula pelo app ganha <b>+1 ponto</b> no ranking quando ela é concluída. O seu cashback do ranking também cai na Carteira.</p></div>
   {error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
   <Button type="submit" disabled={busy}>Salvar regras</Button>
  </form>
@@ -120,6 +124,8 @@ function AppointmentCard({a,onChanged}:{a:ProAppointment,onChanged:()=>void}){
  return <li className={card+' space-y-1 p-3'+(a.status==='cancelado'?' opacity-60':'')}>
   <p className="flex flex-wrap items-center gap-2"><b>{timeLabel(a.starts_at)}–{timeLabel(a.ends_at)}</b><span>{a.student_name}</span><Badge status={a.status}/></p>
   <p className="text-sm text-[#626274]">{a.service_name} · {modeLabels[a.mode]} · {money(a.price_cents)}{a.deposit_cents>0&&` · sinal ${money(a.deposit_cents)}`}{a.origin==='isis'&&' · agendado pela Ísis'}{a.origin==='profissional'&&' · agendado por você'}</p>
+  {(a.paid_cents??0)>0&&<p className="text-sm font-semibold text-[#4d6b14]">✓ Pago pelo app: {money(a.paid_cents!)}{a.booking_paid&&' (inclui a reserva)'}</p>}
+  {a.status==='aguardando_sinal'&&(a.booking_fee_cents??0)>0&&!a.booking_paid&&<p className="text-xs text-[#626274]">Aguardando o aluno pagar a reserva pelo app. Se ele pagar o sinal direto a você, confirme abaixo.</p>}
   {a.note&&<p className="text-sm">“{a.note}”</p>}{a.cancel_reason&&<p className="text-sm">Motivo: {a.cancel_reason}</p>}
   {error&&<p role="alert" className="text-sm">{error}</p>}
   <div className="flex flex-wrap gap-2">
@@ -216,16 +222,16 @@ export default function ProAgenda({owner,students}:{owner:string,students:Studen
 // Na vitrine do profissional: escolher serviço, dia e horário.
 export function BookingPicker({professionalId,professionalName}:{professionalId:string,professionalName:string}){
  const today=spToday(),[services,setServices]=useState<BookableService[]|null>(null),[svc,setSvc]=useState<BookableService|null>(null),[from,setFrom]=useState(today)
- const [slots,setSlots]=useState<{day:string,hours:number[]}[]|null>(null),[pick,setPick]=useState<{day:string,hour:number}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<{id:string,status:string,deposit:number,online:boolean,full:number}|null>(null)
+ const [slots,setSlots]=useState<{day:string,hours:number[]}[]|null>(null),[pick,setPick]=useState<{day:string,hour:number}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<{id:string,status:string,deposit:number,opt:PaymentOption|undefined}|null>(null)
  useEffect(()=>{bookableServices(professionalId).then(setServices).catch(()=>setServices([]))},[professionalId])
  useEffect(()=>{if(!svc)return;setSlots(null);setPick(null);bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(err=>{setSlots([]);setError(errorText(err,'Não foi possível carregar os horários.'))})},[svc,from,professionalId])
  if(!services||!services.length)return null
  if(!services[0].can_book)return <section className={card+' text-sm'}><h3 className="font-extrabold">Agendar</h3><p>{professionalName} agenda só os próprios alunos. Peça o acompanhamento ou mande uma mensagem.</p></section>
- async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});const opt=(await myPaymentOptions())[r.appointment_id];setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents,online:!!opt?.can_pay_online,full:opt?.can_pay_full?opt.full_cents:0})}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
+ async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});const opt=(await myPaymentOptions())[r.appointment_id];setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents,opt})}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
  if(done&&svc)return <section className={card+' space-y-2 border-[#a5ce41]'} role="status"><h3 className="font-extrabold">Agendado! ✓</h3>
   <p>{svc.name} · <span className="capitalize">{dayLabel(pick!.day)}</span> às {hourLabel(pick!.hour)}.</p>
-  {done.status==='aguardando_sinal'?(done.online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. Pague agora por Pix ou cartão: o horário confirma sozinho.</p><PayButton id={done.id} amount={done.deposit}/>{done.full>0&&<PayButton id={done.id} amount={done.full} full outline/>}</div>
-   :<p className="rounded-md bg-amber-50 p-2 text-sm"><b>Falta o sinal de {money(done.deposit)}</b> para confirmar. {svc.payment_info||'O profissional vai informar como pagar pelo chat.'} Assim que ele confirmar, você recebe um aviso.</p>):<div className="space-y-2"><p className="text-sm">Já está confirmado. Você recebe um aviso se algo mudar.</p>{done.full>0&&<PayButton id={done.id} amount={done.full} full outline/>}</div>}
+  {done.status==='aguardando_sinal'?<StillDue id={done.id} deposit={done.deposit} o={done.opt} info={svc.payment_info}/>
+   :<div className="space-y-2"><p className="text-sm">Já está confirmado. Você recebe um aviso se algo mudar.</p>{done.opt?.can_pay_full&&<PayButton id={done.id} amount={done.opt.full_cents} full outline/>}</div>}
   <p className="text-xs text-[#626274]">Acompanhe em “Minha agenda”. Cancelamento sem perder o sinal até {svc.cancel_hours}h antes.</p></section>
  return <section className={card+' space-y-3'} aria-label="Agendar horário"><h3 className="flex items-center gap-2 font-extrabold"><Clock aria-hidden="true" className="h-5 w-5"/>Agendar um horário</h3>
   <div className="space-y-2">{services.map(s=><button key={s.service_id} type="button" aria-pressed={svc?.service_id===s.service_id} onClick={()=>{setSvc(s);setFrom(today);setError('')}} className={'block w-full rounded-[10px_22px_10px_22px] border p-3 text-left '+(svc?.service_id===s.service_id?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white')}>
@@ -237,12 +243,29 @@ export function BookingPicker({professionalId,professionalName}:{professionalId:
   </div>}
   {svc&&pick&&<div className="space-y-2 rounded-md bg-[#f7f6f2] p-3 text-sm">
    <p><b>{svc.name}</b> · <span className="capitalize">{dayLabel(pick.day)}</span> às {hourLabel(pick.hour)} · {money(svc.price_cents)}</p>
-   {svc.deposit_percent>0?<p>Para garantir o horário, paga-se adiantado o sinal de <b>{svc.deposit_percent}% ({money(depositOf(svc.price_cents,svc.deposit_percent))})</b>. O restante é acertado com o profissional.</p>:<p>Sem sinal: o agendamento entra confirmado.</p>}
+   {svc.deposit_percent>0&&<p>Para garantir o horário, paga-se adiantado o sinal de <b>{svc.deposit_percent}% ({money(depositOf(svc.price_cents,svc.deposit_percent))})</b>. O restante é acertado com o profissional.</p>}
    <p>Cancelamento sem perder o sinal até {svc.cancel_hours}h antes.</p>
    <label className="block font-semibold">Recado (opcional)<Input maxLength={300} value={note} onChange={e=>setNote(e.target.value)}/></label>
    <Button type="button" disabled={busy} onClick={()=>void book()}>Confirmar agendamento</Button></div>}
   {error&&<p role="alert">{error}</p>}
  </section>
+}
+
+// O que falta para o horário confirmar: reserva de R$ 1 (à 369, faz parte do preço) e/ou o sinal (ao profissional).
+function StillDue({id,deposit,o,info}:{id:string,deposit:number,o:PaymentOption|undefined,info:string|null|undefined}){
+ const rest=Math.max(0,deposit-(o?.paid_cents??0)),manual=info||'Combine o pagamento pelo chat com o profissional.'
+ if(o?.can_pay_online)return <div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Falta o sinal de <b>{money(rest)}</b> para confirmar. Pague agora por Pix ou cartão: o horário confirma sozinho.{o.booking_due&&' A reserva já vai junto.'}</p>
+  <PayButton id={id} amount={rest}/>{o.can_pay_full&&<PayButton id={id} amount={o.full_cents} full outline/>}<p className="text-xs font-semibold text-[#4d6b14]">⭐ Pagando pelo app você ganha +1 ponto no ranking quando a aula for concluída.</p></div>
+ if(o?.booking_due)return <div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Para garantir o horário, pague a <b>reserva de {money(o.booking_fee_cents)}</b> (Pix ou cartão). Ela já faz parte do valor da aula.</p>
+  {rest>o.booking_fee_cents&&<p>Depois, falta o restante do sinal: <b>{money(rest-o.booking_fee_cents)}</b>. {manual}</p>}<BookingButton id={id} amount={o.booking_fee_cents}/></div>
+ return <div className="space-y-1 rounded-md bg-amber-50 p-2 text-sm">{o&&o.booking_fee_cents>0&&<p className="font-semibold text-[#4d6b14]">✓ Reserva paga</p>}
+  <p>Falta o sinal de <b>{money(rest)}</b>. {manual} Assim que o profissional confirmar, você recebe um aviso.</p></div>
+}
+function BookingButton({id,amount}:{id:string,amount:number}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState('')
+ async function pay(){setBusy(true);setError('');try{await payBooking(id)}catch(err){setError(errorText(err,'Não foi possível abrir o pagamento.'));setBusy(false)}}
+ return <div className="space-y-1"><Button type="button" disabled={busy} onClick={()=>void pay()}>{busy?'Abrindo o pagamento…':`Pagar reserva de ${money(amount)} (Pix ou cartão)`}</Button>{error&&<p role="alert" className="text-sm">{error}</p>}
+  <p className="text-xs text-[#626274]">Você vai para a página segura do Mercado Pago (369 WELLNESS).</p></div>
 }
 
 function PayButton({id,amount,full=false,rest=false,outline=false}:{id:string,amount:number,full?:boolean,rest?:boolean,outline?:boolean}){
@@ -270,10 +293,9 @@ export function MyAppointments({owner}:{owner:string}){
   <p className="flex flex-wrap items-center gap-2"><b className="capitalize">{dayLabel(spDay(a.starts_at))} · {timeLabel(a.starts_at)}</b><Badge status={a.status}/></p>
   <p className="text-sm">{a.service_name} com <b>{a.professional_name}</b> · {modeLabels[a.mode]} · {money(a.price_cents)}</p>
   {(()=>{const o=opts[a.appointment_id];if(!o)return null;if(o.paid_cents>=a.price_cents&&a.price_cents>0)return <p className="text-sm font-semibold text-[#4d6b14]">✓ Aula paga</p>
-   return <>{o.paid&&<p className="text-sm font-semibold text-[#4d6b14]">✓ Sinal pago ({money(o.paid_cents)})</p>}
+   return <>{o.paid?<p className="text-sm font-semibold text-[#4d6b14]">✓ Sinal pago ({money(o.paid_cents)})</p>:o.paid_cents>0&&a.status!=='aguardando_sinal'&&<p className="text-sm font-semibold text-[#4d6b14]">✓ Reserva paga ({money(o.paid_cents)})</p>}
     {o.can_pay_full&&a.status!=='aguardando_sinal'&&<PayButton id={a.appointment_id} amount={o.full_cents} full rest={o.paid_cents>0} outline/>}</>})()}
-  {a.status==='aguardando_sinal'&&!opts[a.appointment_id]?.paid&&(opts[a.appointment_id]?.can_pay_online?<div className="space-y-2 rounded-md bg-amber-50 p-2 text-sm"><p>Falta o sinal de <b>{money(a.deposit_cents)}</b> para confirmar.</p><PayButton id={a.appointment_id} amount={a.deposit_cents}/>{opts[a.appointment_id]?.can_pay_full&&<PayButton id={a.appointment_id} amount={opts[a.appointment_id].full_cents} full outline/>}</div>
-   :<p className="rounded-md bg-amber-50 p-2 text-sm">Falta o sinal de <b>{money(a.deposit_cents)}</b>. {a.payment_info||'Combine o pagamento pelo chat com o profissional.'}</p>)}
+  {a.status==='aguardando_sinal'&&new Date(a.starts_at).getTime()>now&&(!opts[a.appointment_id]?.paid||opts[a.appointment_id]?.booking_due)&&<StillDue id={a.appointment_id} deposit={a.deposit_cents} o={opts[a.appointment_id]} info={a.payment_info}/>}
   {a.cancel_reason&&<p className="text-sm">Motivo: {a.cancel_reason}</p>}
   {(a.status==='aguardando_sinal'||a.status==='confirmado')&&new Date(a.starts_at).getTime()>now&&<Button type="button" variant="outline" onClick={()=>void cancel(a)}>Cancelar</Button>}</li>
  return <section className="space-y-3" aria-label="Minha agenda"><h2 className="text-xl font-bold">Minha agenda</h2>

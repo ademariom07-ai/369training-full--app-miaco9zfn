@@ -8,7 +8,7 @@ const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
 const tierNames:Record<string,string>={gratis:'Grátis',basico:'Básico',pro:'Pro',premium:'Premium',pro_parceiro:'Pro Parceiro'}
 const statusNames:Record<string,string>={estimado:'estimado',previa:'em conferência',confirmado:'confirmado'}
-const FORMULA='Pontos = plano × serviços no mês × indicações + nota + meses de casa. Sem indicação conta 1; sem avaliação a nota é 5; quem entra já começa com 1 mês.'
+const FORMULA='Pontos = plano × serviços no mês × indicações + nota + meses de casa (+1 ponto para o aluno por aula concluída que ele pagou pelo app). Sem indicação conta 1; sem avaliação a nota é 5; quem entra já começa com 1 mês.'
 
 function servicesText(r:PointsRow){
  if(r.tier==='gratis')return 'No plano grátis o coeficiente é 0: contam a nota e o tempo de casa.'
@@ -86,6 +86,7 @@ export default function MyPoints(){
     <div className="rounded-lg bg-slate-50 p-2"><dt className="text-[#626274]">Indicações no mês</dt><dd className="font-bold">{now.referrals}</dd></div>
     <div className="rounded-lg bg-slate-50 p-2"><dt className="text-[#626274]">Nota (sem as 3 piores; 5 sem avaliação)</dt><dd className="font-bold">{pts(now.rating)}</dd></div>
     <div className="rounded-lg bg-slate-50 p-2"><dt className="text-[#626274]">Tempo de casa</dt><dd className="font-bold">{now.months} {now.months===1?'mês':'meses'}</dd></div>
+    {now.audience==='aluno'&&<div className="rounded-lg bg-[#f4f9e8] p-2"><dt className="text-[#626274]">Aulas pagas pelo app (+1 cada)</dt><dd className="font-bold">+{pts(now.bonus)}</dd></div>}
     <div className="rounded-lg bg-slate-50 p-2"><dt className="text-[#626274]">Plano × serviços × indicações</dt><dd className="font-bold">{pts(Math.round(base*100)/100)}</dd></div>
    </dl>
    <p className="text-xs text-[#626274]">{FORMULA} {servicesText(now)} Empate: ganha quem tem mais meses e depois a maior nota. O mês fecha no dia 1 e vai para o histórico.</p>

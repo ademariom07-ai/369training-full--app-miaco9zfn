@@ -5,6 +5,7 @@
 //   GET  /pagamentos/oauth?code=&state=                               → volta da autorização do provedor
 //   POST /pagamentos            { acao: "assinar", tier, period }     → plano da 369 (mensal/anual), pago à 369
 //   POST /pagamentos            { acao: "creditos", quantidade }      → usos extras de IA, pagos à 369
+//   POST /pagamentos            { acao: "reservar", appointment_id }  → reserva de R$ 1 do agendamento (Pix/cartão), paga à 369
 //   POST /pagamentos            { acao: "conferir", payment_id, appointment_id | plano: true } → confere na volta do pagamento
 //                               (reserva do aviso automático: se o aviso falhar, o pagamento confirma quando a pessoa volta ao app)
 //   POST /pagamentos/webhook?pro=<id>                                 → aviso do provedor; a função CONFERE o pagamento
@@ -96,13 +97,14 @@ async function platformToken() {
   platformCache = { token: t.access_token, until: Date.now() + 3600000 }
   return t.access_token
 }
-async function platformCheckout(token: string, i: { order_id: string; title: string; amount_cents: number; payer_email: string | null }) {
+async function platformCheckout(token: string, i: { order_id: string; title: string; amount_cents: number; payer_email: string | null; back?: 'plano' | 'agenda' }) {
+  const back = i.back === 'agenda' ? (k: string) => `${APP_URL}?pagamento=${k}#agenda` : (k: string) => `${APP_URL}?plano=${k}#plano`
   const body = {
     items: [{ id: i.order_id, title: i.title.slice(0, 120), quantity: 1, unit_price: i.amount_cents / 100, currency_id: 'BRL' }],
     payer: i.payer_email ? { email: i.payer_email } : undefined,
     external_reference: `ord:${i.order_id}`,
     notification_url: `${FN_URL}/webhook?plat=1`,
-    back_urls: { success: `${APP_URL}?plano=ok#plano`, pending: `${APP_URL}?plano=pendente#plano`, failure: `${APP_URL}?plano=erro#plano` },
+    back_urls: { success: back('ok'), pending: back('pendente'), failure: back('erro') },
     auto_return: 'approved',
     statement_descriptor: '369WELLNESS',
   }
@@ -272,6 +274,23 @@ Deno.serve(async (req) => {
     } catch (err) {
       console.error('pagamentos conferir', (err as Error).message)
       return json(502, { message: 'Não foi possível conferir agora. O aviso do Mercado Pago ainda pode confirmar sozinho.' })
+    }
+  }
+
+  // Reserva do agendamento (R$ 1, faz parte do preço da aula): paga à 369, com Pix ou cartão.
+  if (body.acao === 'reservar') {
+    if (!uuid.test(String(body.appointment_id))) return json(400, { message: 'Agendamento inválido.' })
+    if (!Deno.env.get('MP_PLATFORM_ACCESS_TOKEN') && (!Deno.env.get('MP_CLIENT_ID') || !Deno.env.get('MP_CLIENT_SECRET'))) return json(503, { message: 'Os pagamentos da 369 ainda não foram configurados.' })
+    const { data } = await db.rpc('booking_worker_order', { p_appointment: body.appointment_id, p_student: auth.user.id })
+    const order = Array.isArray(data) ? data[0] : null
+    if (!order) return json(409, { message: 'Este agendamento não tem reserva a pagar.' })
+    try {
+      const c = await platformCheckout(await platformToken(), { order_id: order.order_id, title: `${order.title} — 369 WELLNESS`, amount_cents: order.amount_cents, payer_email: order.payer_email, back: 'agenda' })
+      await db.rpc('plan_worker_save_checkout', { p_order: order.order_id, p_checkout_id: c.id, p_url: c.url })
+      return json(200, { url: c.url })
+    } catch (err) {
+      console.error('pagamentos reserva', (err as Error).message)
+      return json(502, { message: 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.' })
     }
   }
 

@@ -826,7 +826,7 @@ export type Database = {
       save_agenda_settings: { Args: { p_public: boolean; p_min_notice: number; p_cancel_hours: number; p_payment_info: string | null }; Returns: undefined }
       save_agenda_day: { Args: { p_day: string; p_hours: number[]; p_released: boolean }; Returns: undefined }
       pro_agenda_days: { Args: { p_from: string; p_to: string }; Returns: { day: string; available_hours: number[]; released: boolean }[] }
-      pro_appointments: { Args: { p_from: string; p_to: string }; Returns: { appointment_id: string; student_id: string; student_name: string; service_name: string; mode: 'presencial' | 'online' | 'ambos'; starts_at: string; ends_at: string; price_cents: number; deposit_cents: number; status: 'aguardando_sinal' | 'confirmado' | 'cancelado' | 'concluido' | 'faltou'; origin: string; note: string | null; cancel_reason: string | null }[] }
+      pro_appointments: { Args: { p_from: string; p_to: string }; Returns: { appointment_id: string; student_id: string; student_name: string; service_name: string; mode: 'presencial' | 'online' | 'ambos'; starts_at: string; ends_at: string; price_cents: number; deposit_cents: number; status: 'aguardando_sinal' | 'confirmado' | 'cancelado' | 'concluido' | 'faltou'; origin: string; note: string | null; cancel_reason: string | null; booking_fee_cents: number; paid_cents: number; booking_paid: boolean }[] }
       pro_book_appointment: { Args: { p_student: string; p_service: string; p_day: string; p_hour: number; p_note: string | null; p_origin: string }; Returns: string }
       pro_set_appointment: { Args: { p_id: string; p_status: string; p_reason: string | null }; Returns: undefined }
       bookable_services: { Args: { p_pro: string }; Returns: { service_id: string; name: string; description: string | null; duration_min: number; price_cents: number; deposit_percent: number; mode: 'presencial' | 'online' | 'ambos'; can_book: boolean; min_notice_hours: number; cancel_hours: number; payment_info: string | null }[] }
@@ -838,7 +838,7 @@ export type Database = {
       mark_menu_seen: { Args: { p_area: string }; Returns: undefined }
       my_payment_account: { Args: Record<string, never>; Returns: { provider: string | null; account_id: string | null; status: string; connected_at: string | null; fee_percent: number }[] }
       disconnect_payment_account: { Args: Record<string, never>; Returns: undefined }
-      my_payment_options: { Args: Record<string, never>; Returns: { appointment_id: string; can_pay_online: boolean; paid: boolean; pending_url: string | null; can_pay_full: boolean; full_cents: number; paid_cents: number }[] }
+      my_payment_options: { Args: Record<string, never>; Returns: { appointment_id: string; can_pay_online: boolean; paid: boolean; pending_url: string | null; can_pay_full: boolean; full_cents: number; paid_cents: number; booking_fee_cents: number; booking_due: boolean; partner_online: boolean }[] }
       my_payment_statement: { Args: { p_month: string | null }; Returns: { payment_id: string; paid_at: string; student_name: string; service_name: string; starts_at: string; kind: string; status: string; amount_cents: number; fee_cents: number; net_cents: number }[] }
       admin_payment_settings: { Args: Record<string, never>; Returns: { fee_percent: number; connected_partners: number; paid_last_30d: number }[] }
       admin_set_payment_fee: { Args: { p_percent: number }; Returns: undefined }
@@ -866,9 +866,16 @@ export type Database = {
       my_weekly_routines: { Args: Record<string, never>; Returns: { id: string; week_start: string; content: Json; updated_at: string }[] }
       my_referral: { Args: Record<string, never>; Returns: { code: string; month_count: number; total: number }[] }
       claim_referral: { Args: { p_code: string }; Returns: boolean }
-      my_points: { Args: Record<string, never>; Returns: { month: string; closed: boolean; audience: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number; place: number | null; participants: number; grp: string | null; cashback_cents: number; cashback_status: string }[] }
+      my_wallet: { Args: Record<string, never>; Returns: { balance_cents: number; pending_payout_cents: number; min_payout_cents: number; pix_hint: string | null }[] }
+      my_wallet_entries: { Args: Record<string, never>; Returns: { entry_id: string; created_at: string; kind: string; amount_cents: number; description: string }[] }
+      my_payouts: { Args: Record<string, never>; Returns: { payout_id: string; created_at: string; amount_cents: number; pix_key: string; status: string; note: string | null; decided_at: string | null }[] }
+      request_payout: { Args: { p_amount_cents: number; p_pix_key: string }; Returns: string }
+      admin_payouts: { Args: { p_status: string | null }; Returns: { payout_id: string; user_id: string; name: string; role: string; amount_cents: number; pix_key: string; status: string; note: string | null; created_at: string; decided_at: string | null; balance_cents: number }[] }
+      admin_decide_payout: { Args: { p_id: string; p_paid: boolean; p_note: string | null }; Returns: undefined }
+      admin_wallet_adjust: { Args: { p_user: string; p_amount_cents: number; p_note: string }; Returns: undefined }
+      my_points: { Args: Record<string, never>; Returns: { month: string; closed: boolean; audience: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number; place: number | null; participants: number; grp: string | null; cashback_cents: number; cashback_status: string; bonus: number }[] }
       points_ranking: { Args: { p_month: string | null }; Returns: { place: number; name: string; points: number; cashback_cents: number; me: boolean }[] }
-      admin_points: { Args: { p_month: string | null }; Returns: { place: number; user_id: string; name: string; audience: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number; grp: string | null; cashback_cents: number }[] }
+      admin_points: { Args: { p_month: string | null }; Returns: { place: number; user_id: string; name: string; audience: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number; grp: string | null; cashback_cents: number; bonus: number }[] }
       admin_cashback_settings: { Args: Record<string, never>; Returns: { percent: number; top_network: number; top_share: number; ratio_top: number; ratio_rest: number; referral_cap: number; month_revenue_cents: number; month_pool_cents: number }[] }
       admin_set_cashback_settings: { Args: { p_percent: number; p_top_network: number; p_top_share: number; p_ratio_top: number; p_ratio_rest: number; p_referral_cap: number }; Returns: undefined }
       admin_cashback_months: { Args: Record<string, never>; Returns: { month: string; revenue_cents: number; percent: number; total_cents: number; status: string; people: number; paid_people: number; confirmed_at: string | null }[] }

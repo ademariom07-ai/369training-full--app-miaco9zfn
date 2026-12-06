@@ -22,7 +22,7 @@ const mensagens:RoleView={id:'mensagens',label:'Mensagens',icon:MessageCircle,su
 const comoFunciona:RoleView={id:'como-funciona',label:'Como funciona',icon:Compass,summary:'Os 3 pilares e o passo a passo da 369.'}
 const pontos:RoleView={id:'pontos',label:'Pontos e ranking',icon:Medal,summary:'Seus pontos do mês, sua posição no ranking, seu link de indicação e o histórico.'}
 const plano:RoleView={id:'plano',label:'Meu plano',icon:Crown,summary:'Seu plano, usos de IA do mês, usos extras e troca de plano.'}
-// Carteira do piloto escondida do menu em 15/12/2026 (a tela continua no código).
+const carteira:RoleView={id:'carteira',label:'Carteira',icon:Wallet,summary:'Saldo, cashback do ranking, extrato e saque por Pix.'}
 
 const menus:Record<RoleKind,RoleView[]>={
  aluno:[inicio,comoFunciona,
@@ -34,7 +34,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'desafios',label:'Desafios e água',icon:Trophy,summary:'Aceite desafios, marque seus dias e acompanhe a água que você bebe, com lembretes.'},
   ia,
   {id:'agenda',label:'Minha agenda',icon:CalendarDays,summary:'Suas reservas de horário.'},
-  mensagens,plano,pontos,esg,
+  mensagens,plano,pontos,carteira,esg,
   {id:'parceiro',label:'Seja parceiro',icon:Briefcase,summary:'Cadastre-se como profissional da plataforma.'},
   perfil],
  parceiro:[inicio,
@@ -51,7 +51,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'vitrine',label:'Minha vitrine',icon:Store,summary:'Apresentação, formação, modalidades e atendimento que os alunos veem.'},
   {id:'meus-exercicios',label:'Meus exercícios',icon:Library,summary:'Cadastre seus exercícios com explicação e vídeo para usar nos treinos.'},
   {id:'meus-videos',label:'Meus vídeos',icon:Clapperboard,summary:'Envie vídeos para o feed dos alunos da sua região.'},
-  plano,pontos,esg,
+  plano,pontos,carteira,esg,
   {id:'cadastro',label:'Meu cadastro profissional',icon:ClipboardCheck,summary:'Especialidade e situação da aprovação.'},
   comoFunciona,perfil],
  parceiro_pendente:[inicio,
@@ -75,7 +75,7 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'crm-admin',label:'CRM da plataforma',icon:Contact,summary:'Alunos e parceiros: planos, teste acabando, sumidos, sem plano, anotações e retornos.'},
   {id:'planos-admin',label:'Planos e cotas',icon:Crown,summary:'Valores dos planos, cotas de IA, período de teste, cortesias e pedidos.'},
   {id:'pontos-admin',label:'Pontos e ranking',icon:Medal,summary:'Ranking ao vivo e meses fechados de alunos e parceiros, com os componentes da fórmula.'},
-  {id:'financeiro',label:'Financeiro',icon:Wallet,summary:'Reservas, cashback (rascunho) e carteira.'},
+  {id:'financeiro',label:'Financeiro',icon:Wallet,summary:'Saques das carteiras, comissão do sinal, reservas e rascunhos.'},
   {id:'termos-admin',label:'Termos e LGPD',icon:Scale,summary:'Termos de Uso, Política de Privacidade, aceite único e o agente jurídico que acompanha as leis.'},
   {id:'radar-admin',label:'Radar 369',icon:FlaskConical,summary:'Estudos da semana para os parceiros: atualizar agora, ocultar itens e publicar notas.'},
   {id:'prototipo',label:'Protótipo antigo',icon:History,summary:'Demonstração com dados fictícios usada antes do app real. Só referência.'},
@@ -137,7 +137,7 @@ const helps:Record<string,string>={
  'conteudos-admin':'Conteúdos públicos enviados pelos profissionais esperando aprovação, e os conteúdos da equipe 369 (publicados direto para todos).',
  ia:'A IA monta uma sugestão a partir das suas respostas. Para o aluno, só treino e depois do questionário de saúde; se tiver profissional, ele revisa antes. O profissional pode gerar treino ou dieta (nutricionistas) e editar antes de publicar.',
  'aluno:agenda':'Seus horários reservados com profissionais.',
- carteira:'Área de teste: mostra saldo e pedidos de saque simulados. Ainda não há pagamentos de verdade.',
+ carteira:'Seu saldo na 369: o cashback do ranking entra aqui quando o mês é confirmado. Parceiros: as tarifas das aulas concluídas saem daqui. Com saldo a partir do mínimo, peça o saque por Pix.',
  esg:'Projetos sociais e ambientais. Você pode sugerir um projeto e a equipe analisa.',
  parceiro:'Quer atender alunos pela 369? Informe sua área e seu registro profissional (por exemplo CREF ou CRN). A equipe analisa e libera as funções de parceiro.',
  perfil:'Seu nome, seu celular e seu CPF (guardamos só os 2 últimos dígitos). Mantenha o celular certo para os profissionais conseguirem falar com você. Em Notificações, ative os avisos no celular (mensagens, treinos, água). No fim da página você pode excluir sua conta e seus dados (LGPD).',
@@ -152,7 +152,7 @@ const helps:Record<string,string>={
  participantes:'Lista de alunos e profissionais da plataforma.',
  servicos:'Registros de serviços recebidos de outros sistemas.',
  videos:'Teste de busca de vídeos de exercícios. Pode consumir créditos de serviços externos.',
- financeiro:'Regras de reserva, cashback e carteira. Tudo aqui ainda é rascunho: nenhum pagamento real é feito.',
+ financeiro:'Saques pedidos pelas carteiras (faça o Pix e marque como pago), comissão do sinal online e os rascunhos antigos de reserva e cashback.',
  ranking:'Rascunhos das regras de pontuação. Nada é aplicado aos usuários ainda.',
 }
 export function viewHelp(kind:RoleKind,view:string){return helps[kind+':'+view]||helps[view]||''}
