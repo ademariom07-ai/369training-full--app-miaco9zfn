@@ -35,6 +35,18 @@ begin
     if r.status <> 'confirmado' then raise exception 'free %', r; end if; checks := checks + 1;
     select * into r from public.book_appointment(pp, svcp, d, 10, null); ap3 := r.appointment_id;
     if r.status <> 'confirmado' or (select booking_fee_cents from public.my_payment_options() where appointment_id = ap3) <> 0 then raise exception 'pro parceiro %', r; end if; checks := checks + 1;
+    -- Sinal menor que R$ 1 (1% de R$ 50) com parceiro conectado: paga só a reserva, que já cobre o sinal.
+    reset role;
+    perform public.pay_worker_save_account(pro, 'mercadopago', '1', 'APP_USR-t', 'TG-r', 15552000);
+    insert into public.appointments(professional_id, student_id, service_id, service_name, mode, starts_at, ends_at, price_cents, deposit_percent, deposit_cents, status, origin, booking_fee_cents)
+     values (pro, a1, svc, 'Mini', 'presencial', now() + interval '5 days', now() + interval '5 days 1 hour', 5000, 1, 50, 'aguardando_sinal', 'aluno', 100) returning id into ap2;
+    if exists (select 1 from public.pay_worker_checkout_info(ap2, a1)) then raise exception 'mini sinal checkout'; end if; checks := checks + 1;
+    select * into o from public.booking_worker_order(ap2, a1);
+    perform public.plan_worker_result(o.order_id, 'mercadopago', 'mp-mini', 'pago', 100);
+    if (select status from public.appointments where id = ap2) <> 'confirmado' then raise exception 'mini confirm'; end if; checks := checks + 1;
+    delete from public.appointments where id = ap2;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role','authenticated','is_anonymous',false)::text, true);
     begin perform public.request_payout(1000, 'chave'); raise exception 'payout no balance';
     exception when invalid_parameter_value then checks := checks + 1; end;
     reset role;
@@ -102,8 +114,8 @@ begin
      values (ap, pro, a1, 'mercadopago', 9900, 'pago', 'mp-a1', now());
     select * into r from wellness_private.points_of(a1, wellness_private.month_sp());
     if r.bonus <> 1 then raise exception 'bonus %', r; end if; checks := checks + 1;
-    if checks <> 23 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '23 booking/wallet checks passed; rolling back fixtures';
+    if checks <> 25 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '25 booking/wallet checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

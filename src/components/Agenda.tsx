@@ -36,7 +36,7 @@ function Services({onChanged}:{onChanged:()=>void}){
     <label className="block text-sm font-semibold">Duração<select className={field} value={edit.duration_min} onChange={e=>setEdit({...edit,duration_min:Number(e.target.value)})}>{DURATIONS.map(d=><option key={d} value={d}>{d<60?`${d} min`:`${Math.floor(d/60)}h${d%60?String(d%60).padStart(2,'0'):''}`}</option>)}</select></label>
     <label className="block text-sm font-semibold">Atendimento<select className={field} value={edit.mode} onChange={e=>setEdit({...edit,mode:e.target.value as ServiceMode})}>{Object.entries(modeLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
     <label className="block text-sm font-semibold">Valor (R$)<Input inputMode="decimal" maxLength={14} placeholder="150,00" value={edit.price} onChange={e=>setEdit({...edit,price:e.target.value})}/></label>
-    <label className="block text-sm font-semibold">Sinal adiantado (% do valor)<Input inputMode="numeric" maxLength={3} value={edit.deposit_percent} onChange={e=>setEdit({...edit,deposit_percent:e.target.value.replace(/\D/g,'')})}/></label>
+    <label className="block text-sm font-semibold">Sinal adiantado (% do valor; mínimo R$ 1)<Input inputMode="numeric" maxLength={3} value={edit.deposit_percent} onChange={e=>setEdit({...edit,deposit_percent:e.target.value.replace(/\D/g,'')})}/></label>
    </div>
    {price!==null&&<p className="rounded-md bg-[#f4f9e8] p-2 text-sm">Valor {money(price)} · sinal {pct||0}% = <b>{money(depositOf(price,pct||0))}</b>{pct>0?' (o horário fica "aguardando sinal" até você confirmar que recebeu)':' (sem sinal: o agendamento já entra confirmado)'}</p>}
    {edit.service_id&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={edit.active} onChange={e=>setEdit({...edit,active:e.target.checked})}/>Ativo (aparece para agendamento)</label>}
@@ -45,7 +45,7 @@ function Services({onChanged}:{onChanged:()=>void}){
   </form>}
   {!edit&&error&&<p role="alert">{error}</p>}
   {list.length===0?<p className={card+' text-sm'}>Nenhum serviço ainda. Sem serviço ativo, os alunos não conseguem agendar.</p>:<ul className="space-y-2">{list.map(s=><li key={s.service_id} className={card+' flex flex-wrap items-center justify-between gap-2'+(s.active?'':' opacity-60')}>
-   <div><p className="font-bold">{s.name}{!s.active&&' (inativo)'}</p><p className="text-sm text-[#626274]">{s.duration_min} min · {modeLabels[s.mode]} · {money(s.price_cents)}{s.deposit_percent>0?` · sinal ${s.deposit_percent}% (${money(depositOf(s.price_cents,s.deposit_percent))})`:' · sem sinal'}</p></div>
+   <div><p className="font-bold">{s.name}{!s.active&&' (inativo)'}</p><p className="text-sm text-[#626274]">{s.duration_min} min · {modeLabels[s.mode]} · {money(s.price_cents)}{s.deposit_percent>0&&depositOf(s.price_cents,s.deposit_percent)>100?` · sinal ${s.deposit_percent}% (${money(depositOf(s.price_cents,s.deposit_percent))})`:s.price_cents>=100?' · adiantamento mínimo R$ 1':' · sem sinal'}</p></div>
    <Button type="button" variant="outline" onClick={()=>setEdit({service_id:s.service_id,name:s.name,description:s.description??'',duration_min:s.duration_min,price:centsText(s.price_cents),deposit_percent:String(s.deposit_percent),mode:s.mode,active:s.active})}>Editar</Button></li>)}</ul>}
  </div>
 }
@@ -108,7 +108,8 @@ function Rules(){
    <label className="block text-sm font-semibold">Cancelar sem perder o sinal até (horas antes)<Input inputMode="numeric" maxLength={3} value={s.cancel_hours} onChange={e=>setS({...s,cancel_hours:Number(e.target.value.replace(/\D/g,'')||0)})}/></label></div>
   <label className="block text-sm font-semibold">Como pagar o sinal (aparece para o aluno depois de agendar)<textarea className={field} rows={2} maxLength={400} placeholder="ex.: PIX para a chave seu@email.com e envie o comprovante pelo chat." value={s.payment_info??''} onChange={e=>setS({...s,payment_info:e.target.value})}/></label>
   <div className="space-y-1 rounded-md bg-[#f7f6f2] p-3 text-xs text-[#33325a]"><p className="font-bold">Reserva e tarifa da 369</p>
-   <p>Cada aula agendada pelo aluno tem uma <b>reserva de R$ 1</b>, paga por Pix ou cartão no app. Ela <b>faz parte do preço</b> da aula (aula de R$ 100 = R$ 1 de reserva + R$ 99 para você) e já é a primeira parte da sua tarifa por serviço.</p>
+   <p>O <b>sinal (adiantamento) é você quem define</b> em cada serviço, em % do valor. O mínimo é <b>R$ 1</b>: com 0% (ou um sinal menor que R$ 1), o aluno paga só a reserva de R$ 1 por Pix ou cartão no app para garantir o horário.</p>
+   <p>Esse R$ 1 vai para a 369 e <b>faz parte do preço</b> da aula (aula de R$ 100 = R$ 1 para a 369 + R$ 99 para você). Ele já é a primeira parte da sua tarifa por serviço.</p>
    <p>Quando você marca a aula como <b>concluída</b>, o que faltar da tarifa do seu plano sai da sua <b>Carteira</b>: Básico (R$ 1) nada mais; Pro (R$ 2) mais R$ 1; Premium (R$ 3) mais R$ 2. No <b>Pro Parceiro</b> não há reserva nem tarifa.</p>
    <p>Se o aluno pagar o sinal pelo app (Mercado Pago conectado), a reserva já vai junto e o horário confirma sozinho. Se você cancelar uma aula com reserva paga, o R$ 1 volta para a carteira do aluno.</p>
    <p>O aluno que paga a aula pelo app ganha <b>+1 ponto</b> no ranking quando ela é concluída. O seu cashback do ranking também cai na Carteira.</p></div>
