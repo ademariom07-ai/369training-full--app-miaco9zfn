@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,Contact,Crown,Medal,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {BookOpen,Bot,ChevronRight,Contact,Crown,Medal,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 import {IsisIntro} from '@/components/Brand369'
@@ -16,6 +16,7 @@ export function roleKind(profile:Pick<OwnProfile,'role'|'approved'>):RoleKind{
 
 const inicio:RoleView={id:'inicio',label:'Visão geral',icon:Home,summary:'Resumo do seu espaço.'}
 const perfil:RoleView={id:'perfil',label:'Meu perfil',icon:UserRound,summary:'Nome exibido e dados da conta.'}
+const perfilPro:RoleView={id:'perfil',label:'Meu perfil',icon:UserRound,summary:'Dados pessoais, cadastro profissional (verificação e aprovação) e meus vídeos.'}
 const esg:RoleView={id:'esg',label:'Projetos sociais',icon:Leaf,summary:'Projetos sociais e ambientais da comunidade (ESG).'}
 const ia:RoleView={id:'ia',label:'Treinos com IA',icon:Sparkles,summary:'A IA monta uma sugestão de treino (ou dieta, para nutricionistas) em segundos.'}
 const mensagens:RoleView={id:'mensagens',label:'Mensagens',icon:MessageCircle,summary:'Converse com seu profissional, seus alunos ou a equipe 369.'}
@@ -50,14 +51,11 @@ const menus:Record<RoleKind,RoleView[]>={
   mensagens,
   {id:'vitrine',label:'Minha vitrine',icon:Store,summary:'Apresentação, formação, modalidades e atendimento que os alunos veem.'},
   {id:'meus-exercicios',label:'Meus exercícios',icon:Library,summary:'Cadastre seus exercícios com explicação e vídeo para usar nos treinos.'},
-  {id:'meus-videos',label:'Meus vídeos',icon:Clapperboard,summary:'Envie vídeos para o feed dos alunos da sua região.'},
   plano,pontos,carteira,esg,
-  {id:'cadastro',label:'Meu cadastro profissional',icon:ClipboardCheck,summary:'Especialidade e situação da aprovação.'},
-  comoFunciona,perfil],
+  comoFunciona,perfilPro],
  parceiro_pendente:[inicio,
-  {id:'cadastro',label:'Meu cadastro profissional',icon:ClipboardCheck,summary:'Acompanhe a análise do seu cadastro.'},
   {id:'agenda',label:'Minhas reservas',icon:CalendarDays,summary:'Reservas feitas com a sua conta.'},
-  mensagens,esg,comoFunciona,perfil],
+  mensagens,esg,comoFunciona,perfilPro],
  admin:[inicio,
   {id:'verificacoes',label:'Verificações',icon:ShieldCheck,summary:'Fotos da etapa 2 dos parceiros e CPFs repetidos que pediram análise.'},
   {id:'usuarios',label:'Usuários',icon:UserCog,summary:'Busque contas, aprove ou recuse parceiros, suspenda, reative e exclua contas.'},
@@ -103,8 +101,11 @@ export function menuFor(kind:RoleKind,specialty?:string|null){
  })
 }
 export function roleMenu(profile:Pick<OwnProfile,'role'|'approved'>,specialty?:string|null){return menuFor(roleKind(profile),specialty)}
+// Telas que agora ficam dentro de "Meu perfil" (endereços antigos continuam funcionando).
+const profileAliases:Record<string,string>={cadastro:'perfil','meus-videos':'perfil'}
 export function pickView(profile:Pick<OwnProfile,'role'|'approved'>,wanted:string,specialty?:string|null){
- return roleMenu(profile,specialty).some(item=>item.id===wanted)?wanted:'inicio'
+ const target=profileAliases[wanted]??wanted
+ return roleMenu(profile,specialty).some(item=>item.id===target)?target:'inicio'
 }
 
 // Explicação curta de cada tela, em linguagem simples (botão "?" no topo).
@@ -136,11 +137,11 @@ const helps:Record<string,string>={
  'meus-conteudos':'Publique conteúdos grátis ou pagos. Escolha para quem: todos os alunos da 369 (passa pela aprovação da equipe), todos os seus alunos ou alunos escolhidos (você pode salvar grupos, como "Turma da manhã"). Nos pagos, libere o acesso de quem pagou.',
  'conteudos-admin':'Conteúdos públicos enviados pelos profissionais esperando aprovação, e os conteúdos da equipe 369 (publicados direto para todos).',
  ia:'A IA monta uma sugestão a partir das suas respostas. Para o aluno, só treino e depois do questionário de saúde; se tiver profissional, ele revisa antes. O profissional pode gerar treino ou dieta (nutricionistas) e editar antes de publicar.',
- 'aluno:agenda':'Seus horários reservados com profissionais.',
+ 'aluno:agenda':'Agende direto com o seu profissional (serviço, dia e horário livre na agenda dele) e acompanhe seus horários e pagamentos.',
  carteira:'Seu saldo na 369: o cashback do ranking entra aqui quando o mês é confirmado. Parceiros: as tarifas das aulas concluídas saem daqui. Com saldo a partir do mínimo, peça o saque por Pix.',
  esg:'Projetos sociais e ambientais. Você pode sugerir um projeto e a equipe analisa.',
  parceiro:'Quer atender alunos pela 369? Informe sua área e seu registro profissional (por exemplo CREF ou CRN). A equipe analisa e libera as funções de parceiro.',
- perfil:'Seu nome, seu celular e seu CPF (guardamos só os 2 últimos dígitos). Mantenha o celular certo para os profissionais conseguirem falar com você. Em Notificações, ative os avisos no celular (mensagens, treinos, água). No fim da página você pode excluir sua conta e seus dados (LGPD).',
+ perfil:'Parceiros: nas abas ficam também o Cadastro profissional (verificação e aprovação) e Meus vídeos. O sino mostra o que está pendente. Seu nome, seu celular e seu CPF (guardamos só os 2 últimos dígitos). Mantenha o celular certo para os profissionais conseguirem falar com você. Em Notificações, ative os avisos no celular (mensagens, treinos, água). No fim da página você pode excluir sua conta e seus dados (LGPD).',
  alunos:'Pedidos de alunos que querem ser acompanhados por você e seus alunos ativos. Toque em "Abrir ficha do aluno" para ver tudo dele num lugar só: treinos e dietas, o que fez e a evolução, medidas e fotos, mensagem e avaliação. Vínculos encerrados deixam de aparecer. Aceite pedidos para montar treinos e liberar sua agenda. Você vê a nota de cada aluno e pode avaliar quem você acompanha.',
  'parceiro:agenda':'Defina os dias e horários em que você atende e as regras de agendamento. Logo abaixo ficam as reservas feitas.',
  treinos:'Escolha o aluno e monte o treino por dia da semana (com séries, repetições e vídeo) ou a dieta por refeição. Você também vê os treinos que o aluno gerou com IA, para revisar. Mais abaixo: o que o aluno fez e a avaliação física (medidas e fotos, se ele compartilhar).',
@@ -158,22 +159,22 @@ const helps:Record<string,string>={
 export function viewHelp(kind:RoleKind,view:string){return helps[kind+':'+view]||helps[view]||''}
 
 // Benefícios da plataforma mostrados na Visão geral de cada perfil.
-const benefits:Partial<Record<RoleKind,{icon:LucideIcon,title:string,text:string}[]>>={
+const benefits:Partial<Record<RoleKind,{icon:LucideIcon,title:string,text:string,view:string}[]>>={
  aluno:[
-  {icon:Users,title:'Profissionais de verdade',text:'Personal, nutricionista, fisioterapeuta, psicólogo ou professor de luta, perto de você ou online.'},
-  {icon:Dumbbell,title:'Treino e dieta no celular',text:'Seu plano da semana com os exercícios animados e as refeições do dia.'},
-  {icon:Ruler,title:'Sua evolução à vista',text:'Registre o que fez, suas medidas e fotos, e acompanhe tudo em gráficos.'},
-  {icon:CalendarDays,title:'Agenda fácil',text:'Marque horários com seu profissional e pague o sinal pelo app.'},
-  {icon:Trophy,title:'Constância todo dia',text:'Desafios, lembretes de água e de treino para você não parar.'},
-  {icon:BookOpen,title:'Conteúdos e e-books',text:'Aulas, dicas e materiais dos profissionais, grátis ou pagos.'},
+  {icon:Users,title:'Profissionais de verdade',text:'Personal, nutricionista, fisioterapeuta, psicólogo ou professor de luta, perto de você ou online.',view:'profissionais'},
+  {icon:Dumbbell,title:'Treino e dieta no celular',text:'Seu plano da semana com os exercícios animados e as refeições do dia.',view:'treino'},
+  {icon:Ruler,title:'Sua evolução à vista',text:'Registre o que fez, suas medidas e fotos, e acompanhe tudo em gráficos.',view:'medidas'},
+  {icon:CalendarDays,title:'Agenda fácil',text:'Marque horários com seu profissional e pague o sinal pelo app.',view:'agenda'},
+  {icon:Trophy,title:'Constância todo dia',text:'Desafios, lembretes de água e de treino para você não parar.',view:'desafios'},
+  {icon:BookOpen,title:'Conteúdos e e-books',text:'Aulas, dicas e materiais dos profissionais, grátis ou pagos.',view:'conteudos'},
  ],
  parceiro:[
-  {icon:Store,title:'Vitrine para novos alunos',text:'Apareça para quem está perto de você ou busca atendimento online.'},
-  {icon:CalendarDays,title:'Agenda com sinal',text:'Seus serviços e valores, horários livres e sinal pago pelo app.'},
-  {icon:Users,title:'Ficha completa do aluno',text:'Treinos, o que ele fez, dor relatada, medidas, fotos e mensagens em um só lugar.'},
-  {icon:Bot,title:'Ísis, sua assistente',text:'Monta e ajusta treinos e dietas com base nos registros, e agenda por você.'},
-  {icon:FlaskConical,title:'Radar 369',text:'Estudos científicos da sua área toda semana, resumidos em português.'},
-  {icon:Clapperboard,title:'Conteúdo e alcance',text:'Vídeos no feed da sua região, e-books e desafios para seus alunos.'},
+  {icon:Store,title:'Vitrine para novos alunos',text:'Apareça para quem está perto de você ou busca atendimento online.',view:'vitrine'},
+  {icon:CalendarDays,title:'Agenda com sinal',text:'Seus serviços e valores, horários livres e sinal pago pelo app.',view:'agenda'},
+  {icon:Users,title:'Ficha completa do aluno',text:'Treinos, o que ele fez, dor relatada, medidas, fotos e mensagens em um só lugar.',view:'alunos'},
+  {icon:Bot,title:'Ísis, sua assistente',text:'Monta e ajusta treinos e dietas com base nos registros, e agenda por você.',view:'isis'},
+  {icon:FlaskConical,title:'Radar 369',text:'Estudos científicos da sua área toda semana, resumidos em português.',view:'radar'},
+  {icon:Clapperboard,title:'Conteúdo e alcance',text:'Vídeos no feed da sua região, e-books e desafios para seus alunos.',view:'meus-conteudos'},
  ],
 }
 const titles:Record<RoleKind,{badge:string,title:string,text:string}>={
@@ -189,7 +190,7 @@ function firstName(name:string){return name.trim().split(/\s+/)[0]||'você'}
 const bottomIds:Record<RoleKind,[string,string][]>={
  aluno:[['inicio','Início'],['treino','Treino'],['agenda','Agenda'],['mensagens','Mensagens']],
  parceiro:[['inicio','Início'],['alunos','Alunos'],['agenda','Agenda'],['mensagens','Mensagens']],
- parceiro_pendente:[['inicio','Início'],['cadastro','Cadastro'],['mensagens','Mensagens'],['perfil','Perfil']],
+ parceiro_pendente:[['inicio','Início'],['perfil','Cadastro'],['mensagens','Mensagens'],['como-funciona','Ajuda']],
  admin:[['inicio','Início'],['usuarios','Usuários'],['verificacoes','Verificações'],['mensagens','Mensagens']],
 }
 const Count=({n,label}:{n:number,label:string})=>n>0?<span className="ml-auto min-w-5 rounded-full bg-[#33325a] px-1.5 text-center text-xs font-bold text-[#f7f6f2]" aria-label={n+' '+label}>{n>99?'99+':n}</span>:null
@@ -267,10 +268,12 @@ export function RoleOverview({profile,onView,highlights,feed,journey,specialty}:
   <section className="rounded-[12px_30px_12px_30px] bg-[#33325a] p-6 text-[#f7f6f2]">
    <p className="text-sm font-bold uppercase tracking-wider text-[#a5ce41]">{info.badge}</p>
    {benefits[kind]?<><h2 className="mt-2 text-2xl font-extrabold text-[#f7f6f2]">{kind==='parceiro'?'O que a 369 faz por você, profissional':'O que a 369 faz por você'}</h2>
-    <ul className="mt-4 grid gap-3 sm:grid-cols-2">{benefits[kind]!.map(b=>{const Icon=b.icon
-     return <li key={b.title} className="flex items-start gap-3 rounded-[10px_22px_10px_22px] bg-white/10 p-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#a5ce41] text-[#33325a]"><Icon aria-hidden="true" className="h-5 w-5"/></span>
-      <span><span className="block font-bold text-[#f7f6f2]">{b.title}</span><span className="block text-sm text-[#d5d4e1]">{b.text}</span></span></li>})}</ul></>
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2">{benefits[kind]!.map(b=>{const Icon=b.icon,can=menuFor(kind,specialty).some(m=>m.id===b.view)
+     const body=<><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#a5ce41] text-[#33325a]"><Icon aria-hidden="true" className="h-5 w-5"/></span>
+      <span className="flex-1"><span className="block font-bold text-[#f7f6f2]">{b.title}</span><span className="block text-sm text-[#d5d4e1]">{b.text}</span></span>{can&&<ChevronRight aria-hidden="true" className="mt-2 h-5 w-5 shrink-0 text-[#a5ce41]"/>}</>
+     return <li key={b.title}>{can?<button type="button" onClick={()=>onView(b.view)} className="flex h-full w-full items-start gap-3 rounded-[10px_22px_10px_22px] bg-white/10 p-3 text-left transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a5ce41]">{body}</button>
+      :<div className="flex h-full items-start gap-3 rounded-[10px_22px_10px_22px] bg-white/10 p-3">{body}</div>}</li>})}</ul>
+    <p className="mt-3 text-xs text-[#d5d4e1]">Toque em um item para abrir.</p></>
    :<><h2 className="mt-2 text-2xl font-extrabold text-[#f7f6f2]">{info.title}</h2>
     <p className="mt-2 max-w-xl text-[#d5d4e1]">{info.text}</p></>}
   </section>

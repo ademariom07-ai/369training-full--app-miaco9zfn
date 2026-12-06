@@ -21,7 +21,7 @@ describe('primeiro acesso',()=>{
  it('cada perfil tem ajuda em linguagem simples para as telas principais',()=>{
   expect(viewHelp('aluno','profissionais')).toContain('Quero ser acompanhado')
   expect(viewHelp('parceiro','agenda')).toContain('horários')
-  expect(viewHelp('aluno','agenda')).toContain('reservados')
+  expect(viewHelp('aluno','agenda')).toContain('Agende direto')
   expect(viewHelp('admin','feed')).toContain('aprova')
  })
 })

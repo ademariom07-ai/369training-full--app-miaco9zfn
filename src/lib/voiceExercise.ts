@@ -70,3 +70,37 @@ export function spokenReps(said:string){const t=wordsToDigits(said.toLowerCase()
 export function spokenRest(said:string){const r=parseSpokenExercise('x descanso '+said)?.rest;if(r)return r;const t=wordsToDigits(said.toLowerCase())
  if(/minuto\s+e\s+meio/.test(t))return '90s';const m=t.match(/\d+/);return m?`${m[0]}s`:clean(said).slice(0,20)}
 export function spokenLoad(said:string){const l=parseSpokenExercise('x carga '+said)?.load;return (l||clean(spokenNumbers(said))).slice(0,40)}
+
+// Blocos de aeróbico, corrida, bike, natação e funcional, ditados numa frase.
+// Ex.: "tiros 8 vezes de 400 metros pace 4 e 30 descanso 90 segundos" → {name:'Tiros',sets:8,dist:'400 m',intensity:'4:30 /km',rest:'90s'}
+export type SpokenBlock={name:string,sets:number|null,reps:string,dur:string,dist:string,intensity:string,rest:string,load:string,notes:string}
+const unitTime=(n:string,u:string)=>/^h/.test(u)?`${n} h`:/^m/.test(u)?`${n} min`:`${n}s`
+export function parseSpokenBlock(said:string):SpokenBlock|null{
+ let t=' '+wordsToDigits(said.toLowerCase()).replace(/[,;]/g,' ').replace(/\s+/g,' ')+' '
+ const take=(re:RegExp)=>{const m=t.match(re);if(m)t=t.replace(m[0],' ');return m}
+ let notes='';const obs=take(/\s(?:observaç(?:ão|ões)|observacao|obs|dica)\s*:?\s+(.+)$/);if(obs)notes=cap(clean(obs[1]))
+ let rest='';const r=take(/\s(?:descanso|recuperação|recuperacao|intervalo|descansar)\s+(?:de\s+)?(\d+(?:[.,]\d+)?)\s*(segundos?|seg|s|minutos?|min)\b(?:\s+e\s+meio)?(\s+(?:trote|parado|caminhando|leve))?/)
+ if(r)rest=unitTime(r[1].replace('.',','),r[2])+(r[3]?' '+r[3].trim():'')
+ let intensity=''
+ const pace=take(/\s(?:pace|ritmo de)\s+(\d{1,2})(?:\s*(?:e|:|minutos?\s+e)\s*(\d{1,2}))?(?:\s*segundos?)?(?:\s*(?:por\s+)?(?:quilômetro|quilometro|km))?/)
+ if(pace)intensity=`${pace[1]}:${(pace[2]??'0').padStart(2,'0')} /km`
+ if(!intensity){const z=take(/\s(zona|cadência|cadencia|rpm|fc|frequência cardíaca|frequencia cardiaca|intensidade|ritmo)\s+(?:de\s+)?([\d\s\-a]+?(?:rpm|bpm)?|leve|moderad[ao]|forte|alta|baixa|média|media|máxima|maxima)(?=\s|$)/)
+  if(z){const k=z[1].replace('frequência cardíaca','FC').replace('frequencia cardiaca','FC').replace('cadencia','cadência').replace('fc','FC');intensity=(k==='intensidade'||k==='ritmo'?z[2]:k==='rpm'?`${z[2].trim()} rpm`:`${k} ${z[2].trim()}`).trim()}}
+ if(!intensity){const w=take(/\s(leve|moderad[ao]|forte|intens[ao]|regenerativo|tranquilo)(?=\s|$)/);if(w)intensity=w[1]}
+ let sets:number|null=null,dist='',dur='',reps=''
+ const sx=take(/\s(\d+)\s*(?:vezes|x|tiros|voltas|séries|series|repetições de|tiros de|voltas de|séries de)\s*(?:de\s+)?/)
+ if(sx)sets=Number(sx[1])
+ const d=take(/\s(\d+(?:[.,]\d+)?)\s*(quilômetros?|quilometros?|km|metros?|m)\b/);if(d)dist=/^(q|k)/.test(d[2])?`${d[1].replace('.',',')} km`:`${d[1]} m`
+ const du=take(/\s(\d+(?:[.,]\d+)?)\s*(horas?|h|minutos?|min|segundos?|seg|s)\b(?:\s+e\s+meio)?/);if(du)dur=unitTime(du[1].replace('.',','),du[2])
+ const rp=take(/\s(\d+)\s*(?:repetições|repetição|repeticoes|reps?)\b/);if(rp)reps=rp[1]
+ if(sets!==null&&(sets<1||sets>30))sets=null
+ const load=take(/\s(?:carga|peso)\s+(?:de\s+)?(\d+(?:[.,]\d+)?)\s*(?:quilos?|kg)?/)
+ t=t.replace(/^\s*(?:bloco|adicionar|adiciona|incluir)\s+/,' ')
+ const name=cap(clean(t.replace(/\s(?:com|de|e|a|em)\s*$/,' ').replace(/\s(?:com|de|e)\s(?=\s*$)/,' ')))
+ if(!name&&!dur&&!dist)return null
+ return {name:(name||'Bloco').slice(0,80),sets,reps,dur:dur.slice(0,20),dist:dist.slice(0,20),intensity:intensity.slice(0,40),rest:rest.slice(0,20),load:load?`${load[1].replace('.',',')} kg`:'',notes:notes.slice(0,300)}
+}
+export function parseSpokenBlocks(said:string){return said.split(/\b(?:próximo bloco|proximo bloco|próximo|proximo|depois)\b/i).map(parseSpokenBlock).filter((x):x is SpokenBlock=>!!x)}
+export function spokenDuration(said:string){const t=' '+wordsToDigits(said.toLowerCase())+' ',m=t.match(/(\d+(?:[.,]\d+)?)\s*(horas?|h|minutos?|min|segundos?|seg|s)\b/);if(m)return unitTime(m[1].replace('.',','),m[2]);if(/minuto\s+e\s+meio/.test(t))return '90s';const n=t.match(/\d+/);return n?`${n[0]} min`:clean(said).slice(0,20)}
+export function spokenDistance(said:string){const t=' '+wordsToDigits(said.toLowerCase())+' ',m=t.match(/(\d+(?:[.,]\d+)?)\s*(quilômetros?|quilometros?|km|metros?|m)\b/);if(m)return /^(q|k)/.test(m[2])?`${m[1].replace('.',',')} km`:`${m[1]} m`;const n=t.match(/\d+(?:[.,]\d+)?/);return n?`${n[0]} km`:clean(said).slice(0,20)}
+export function spokenIntensity(said:string){const b=parseSpokenBlock('x '+said);return (b?.intensity||clean(spokenNumbers(said))).slice(0,40)}

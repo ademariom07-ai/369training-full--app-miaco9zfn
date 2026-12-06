@@ -6,12 +6,13 @@ import {youtubeVideoId} from './videoFeed'
 
 // Treino e dieta estruturados (migração 20261120120000).
 type Client=SupabaseClient<Database>
+import {modeOf,trainingModes,type TrainingMode} from '@/lib/trainingModes'
 export const dayKeys=['seg','ter','qua','qui','sex','sab','dom'] as const
 export type DayKey=typeof dayKeys[number]
 export const dayLabels:Record<DayKey,string>={seg:'Segunda',ter:'Terça',qua:'Quarta',qui:'Quinta',sex:'Sexta',sab:'Sábado',dom:'Domingo'}
 export const dayShort:Record<DayKey,string>={seg:'Seg',ter:'Ter',qua:'Qua',qui:'Qui',sex:'Sex',sab:'Sáb',dom:'Dom'}
-export type Exercise={name:string,sets:number|null,reps:string,rest:string,load:string,video:string|null,notes:string}
-export type TrainingDay={key:DayKey,name:string,items:Exercise[]}
+export type Exercise={name:string,sets:number|null,reps:string,rest:string,load:string,video:string|null,notes:string,dur?:string,dist?:string,intensity?:string}
+export type TrainingDay={key:DayKey,name:string,items:Exercise[],mode?:TrainingMode}
 export type MealItem={food:string,qty:string,notes:string,subs:string}
 export type Meal={name:string,time:string|null,items:MealItem[]}
 export type Kind='treino'|'dieta'
@@ -30,12 +31,15 @@ export function todayInfo(now=new Date()){const iso=new Intl.DateTimeFormat('en-
 
 // Limpa e valida o plano antes de enviar (mesmos limites do servidor). Links de vídeo viram o id do YouTube.
 export function normalizeStructure(kind:Kind,input:Structure):Structure{
- if(kind==='treino'){const days=('days' in input?input.days:[]).map(d=>({key:d.key,name:s(d.name,60),items:d.items.filter(i=>s(i.name,80)).map(i=>{
+ if(kind==='treino'){const days=('days' in input?input.days:[]).map(d=>{const mode=modeOf(d.mode),max=trainingModes[mode].maxSets
+  const items=d.items.filter(i=>s(i.name,80)).map(i=>{
    const video=i.video?(/^[A-Za-z0-9_-]{11}$/.test(i.video)?i.video:youtubeVideoId(i.video)):null
    if(i.video&&!video)throw Error(`O vídeo de "${i.name}" não é um link do YouTube.`)
    const sets=i.sets===null||i.sets===undefined||Number.isNaN(i.sets)?null:Math.trunc(Number(i.sets))
-   if(sets!==null&&(sets<1||sets>10))throw Error(`Séries de "${i.name}" devem ficar entre 1 e 10.`)
-   return{name:s(i.name,80),sets,reps:s(i.reps,20),rest:s(i.rest,20),load:s(i.load,40),video,notes:s(i.notes,300)}})}))
+   if(sets!==null&&(sets<1||sets>max))throw Error(`${trainingModes[mode].fields.sets?.label||'Séries'} de "${i.name}" devem ficar entre 1 e ${max}.`)
+   const extra:{dur?:string,dist?:string,intensity?:string}={};if(mode!=='musculacao'){if(s(i.dur,20))extra.dur=s(i.dur,20);if(s(i.dist,20))extra.dist=s(i.dist,20);if(s(i.intensity,40))extra.intensity=s(i.intensity,40)}
+   return{name:s(i.name,80),sets,reps:s(i.reps,20),rest:s(i.rest,20),load:s(i.load,40),video,notes:s(i.notes,300),...extra}})
+  return mode==='musculacao'?{key:d.key,name:s(d.name,60),items}:{key:d.key,name:s(d.name,60),items,mode}})
   if(!days.length)throw Error('Inclua pelo menos um dia de treino.')
   if(days.length>7||new Set(days.map(d=>d.key)).size!==days.length)throw Error('Cada dia da semana só pode aparecer uma vez.')
   for(const d of days){if(!d.name)throw Error(`Dê um nome ao treino de ${dayLabels[d.key]} (ex.: Treino A).`);if(!d.items.length||d.items.length>15)throw Error(`${dayLabels[d.key]}: inclua de 1 a 15 exercícios.`)}

@@ -222,14 +222,15 @@ export default function ProAgenda({owner,students}:{owner:string,students:Studen
 
 // ---------- ALUNO ----------
 // Na vitrine do profissional: escolher serviço, dia e horário.
-export function BookingPicker({professionalId,professionalName}:{professionalId:string,professionalName:string}){
+export function BookingPicker({professionalId,professionalName,onBooked}:{professionalId:string,professionalName:string,onBooked?:()=>void}){
  const today=spToday(),[services,setServices]=useState<BookableService[]|null>(null),[svc,setSvc]=useState<BookableService|null>(null),[from,setFrom]=useState(today)
  const [slots,setSlots]=useState<{day:string,hours:number[]}[]|null>(null),[pick,setPick]=useState<{day:string,hour:number}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState<{id:string,status:string,deposit:number,opt:PaymentOption|undefined}|null>(null)
  useEffect(()=>{bookableServices(professionalId).then(setServices).catch(()=>setServices([]))},[professionalId])
  useEffect(()=>{if(!svc)return;setSlots(null);setPick(null);bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(err=>{setSlots([]);setError(errorText(err,'Não foi possível carregar os horários.'))})},[svc,from,professionalId])
- if(!services||!services.length)return null
+ if(!services)return null
+ if(!services.length)return onBooked?<p className={card+' text-sm'}>{professionalName} ainda não cadastrou serviços e horários na agenda. Mande uma mensagem para combinar.</p>:null
  if(!services[0].can_book)return <section className={card+' text-sm'}><h3 className="font-extrabold">Agendar</h3><p>{professionalName} agenda só os próprios alunos. Peça o acompanhamento ou mande uma mensagem.</p></section>
- async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});const opt=(await myPaymentOptions())[r.appointment_id];setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents,opt})}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
+ async function book(){if(!svc||!pick)return;setBusy(true);setError('');try{const r=await bookAppointment({pro:professionalId,service:svc.service_id,day:pick.day,hour:pick.hour,note});const opt=(await myPaymentOptions())[r.appointment_id];setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents,opt});onBooked?.()}catch(err){setError(errorText(err,'Não foi possível agendar.'));if(svc)bookableSlots(professionalId,svc.service_id,from).then(setSlots).catch(()=>{})}finally{setBusy(false)}}
  if(done&&svc)return <section className={card+' space-y-2 border-[#a5ce41]'} role="status"><h3 className="font-extrabold">Agendado! ✓</h3>
   <p>{svc.name} · <span className="capitalize">{dayLabel(pick!.day)}</span> às {hourLabel(pick!.hour)}.</p>
   {done.status==='aguardando_sinal'?<StillDue id={done.id} deposit={done.deposit} o={done.opt} info={svc.payment_info}/>
@@ -281,10 +282,12 @@ function PayButton({id,amount,full=false,rest=false,outline=false}:{id:string,am
 }
 
 // "Minha agenda" do aluno.
-export function MyAppointments({owner}:{owner:string}){
+export function MyAppointments({owner,pros=[]}:{owner:string,pros?:{id:string,name:string}[]}){
  const [list,setList]=useState<MyAppointment[]|null>(null),[error,setError]=useState(''),[opts,setOpts]=useState<Record<string,PaymentOption>>({}),[flag]=useState(()=>takeReturnFlag('pagamento'))
  const load=useCallback(()=>{myAppointments().then(setList).catch(err=>{setList([]);setError(errorText(err,'Não foi possível carregar.'))});myPaymentOptions().then(setOpts).catch(()=>{})},[])
- const [ret]=useState(()=>takeMpReturn())
+ const [ret]=useState(()=>takeMpReturn()),[bookWith,setBookWith]=useState(pros.length===1?pros[0].id:'')
+ const onlyPro=pros.length===1?pros[0].id:''
+ useEffect(()=>{if(onlyPro)setBookWith(b=>b||onlyPro)},[onlyPro])
  useEffect(()=>{if(ret)void confirmMpReturn(ret,false).then(load)},[ret,load])
  useEffect(()=>{if(flag!=='ok'&&flag!=='pendente')return;const t=setInterval(load,8000);const stop=setTimeout(()=>clearInterval(t),90000);return()=>{clearInterval(t);clearTimeout(stop)}},[flag,load])
  useEffect(()=>{load()},[owner,load])
@@ -302,7 +305,10 @@ export function MyAppointments({owner}:{owner:string}){
   {a.status==='aguardando_sinal'&&new Date(a.starts_at).getTime()>now&&(!opts[a.appointment_id]?.paid||opts[a.appointment_id]?.booking_due)&&<StillDue id={a.appointment_id} deposit={a.deposit_cents} o={opts[a.appointment_id]} info={a.payment_info}/>}
   {a.cancel_reason&&<p className="text-sm">Motivo: {a.cancel_reason}</p>}
   {(a.status==='aguardando_sinal'||a.status==='confirmado')&&new Date(a.starts_at).getTime()>now&&<Button type="button" variant="outline" onClick={()=>void cancel(a)}>Cancelar</Button>}</li>
+ const pro=pros.find(p=>p.id===bookWith)
  return <section className="space-y-3" aria-label="Minha agenda"><h2 className="text-xl font-bold">Minha agenda</h2>
+  {pros.length>0&&<div className="space-y-2">{pros.length>1&&<div className="flex flex-wrap gap-2">{pros.map(p=><Button key={p.id} type="button" variant={bookWith===p.id?'default':'outline'} onClick={()=>setBookWith(bookWith===p.id?'':p.id)}>Agendar com {p.name}</Button>)}</div>}
+   {pro&&<div key={pro.id}><p className="mb-1 text-sm font-semibold text-[#626274]">Seu profissional: {pro.name} — escolha o serviço, o dia e o horário livre na agenda dele.</p><BookingPicker professionalId={pro.id} professionalName={pro.name} onBooked={load}/></div>}</div>}
   {error&&<p role="alert">{error}</p>}
   {flag==='ok'&&<p role="status" className="rounded-md bg-[#f4f9e8] p-3 font-semibold">Pagamento recebido! A confirmação do horário aparece aqui em instantes.</p>}
   {flag==='pendente'&&<p role="status" className="rounded-md bg-amber-50 p-3">Pagamento em análise (ex.: Pix aguardando). Assim que for aprovado, o horário confirma sozinho.</p>}

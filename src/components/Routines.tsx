@@ -9,7 +9,8 @@ import {YoutubePlayer} from '@/components/VideoFeed'
 import ExerciseAnimationView from '@/components/ExerciseAnimationView'
 import {exerciseAnimations,normalizeName} from '@/lib/exerciseAnimations'
 import {VoiceButton,appendSaid,canDictate} from '@/components/VoiceButton'
-import {parseSpokenExercises,spokenLoad,spokenReps,spokenRest,spokenSets} from '@/lib/voiceExercise'
+import {parseSpokenBlocks,parseSpokenExercises,spokenDistance,spokenDuration,spokenIntensity,spokenLoad,spokenReps,spokenRest,spokenSets} from '@/lib/voiceExercise'
+import {itemSummary,modeKeys,modeOf,trainingModes,type ModeField,type TrainingMode} from '@/lib/trainingModes'
 import {resolveExercise,useExerciseLibrary} from '@/lib/supabase/exerciseLibrary'
 import {ProActivity,SessionCard,SessionForm,dateLabel,latestDateFor} from '@/components/WorkoutLog'
 import {archiveRoutine,dayKeys,dayLabels,dayShort,listRoutineSessions,listRoutines,logRoutineDay,saveRoutineSession,sessionEntriesFrom,publishRoutine,reviewRoutine,routineProgress,saveRoutine,todayInfo,
@@ -42,10 +43,10 @@ export function RoutineDisplay({routine,logs,canLog,onToggle,logSlot}:{routine:R
   <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Dias da semana">{dayKeys.map(k=>{const has=days.find(d=>d.key===k)
    return <button key={k} type="button" role="tab" aria-selected={open===k} disabled={!has} onClick={()=>setOpen(k)} className={'min-h-11 min-w-14 shrink-0 rounded-[8px_16px_8px_16px] border px-2 text-sm font-bold '+(open===k?'border-[#33325a] bg-[#33325a] text-[#f7f6f2]':has?'border-[#a5ce41] bg-white':'border-[#eeedf4] bg-[#f7f6f2] text-[#b0b0bb]')}>
     {dayShort[k]}{k===today.day&&<span className="block text-[10px] font-semibold">hoje</span>}{has&&doneToday(k)&&' ✓'}</button>})}</div>
-  {day&&<section className="space-y-3"><h4 className="text-lg font-extrabold">{dayLabels[day.key]} · {day.name}</h4>
+  {day&&<section className="space-y-3"><h4 className="text-lg font-extrabold">{dayLabels[day.key]} · {day.name}{day.mode&&day.mode!=='musculacao'&&<span className="ml-2 rounded-full bg-[#eef6dc] px-2 py-0.5 text-sm font-bold text-[#4d6b14]">{trainingModes[day.mode].emoji} {trainingModes[day.mode].label}</span>}</h4>
    <ol className="space-y-3">{day.items.map((it,i)=><li key={i} className={card}>
     <p className="font-bold">{i+1}. {it.name}</p>
-    <p className="text-sm">{[it.sets?`${it.sets} séries`:'',it.reps?`${it.reps} repetições`:'',it.rest?`descanso ${it.rest}`:'',it.load?`carga ${it.load}`:''].filter(Boolean).join(' · ')}</p>
+    <p className="text-sm">{itemSummary(modeOf(day.mode),it)}</p>
     {it.notes&&<p className="text-sm text-[#626274]">{it.notes}</p>}
     {(()=>{const {entry,animation:anim}=resolveExercise(it.name,library),video=it.video||entry?.video||null
      return <>{!anim&&entry?.instructions&&<p className="mt-1 whitespace-pre-line text-sm">{entry.instructions}</p>}
@@ -99,12 +100,15 @@ export function StudentRoutines({owner,onAi,legacy}:{owner:string,onAi:()=>void,
 
 // ----- Profissional: "Treinos e dietas" -----
 const emptyExercise=():Exercise=>({name:'',sets:3,reps:'10',rest:'60s',load:'',video:null,notes:''})
+const emptyItem=(mode:TrainingMode):Exercise=>mode==='musculacao'?emptyExercise():mode==='funcional'?{name:'',sets:3,reps:'',rest:'20s',load:'',video:null,notes:'',dur:'40s'}
+ :{name:'',sets:1,reps:'',rest:'',load:'',video:null,notes:'',dur:'',dist:'',intensity:''}
+const spokenFor:Record<ModeField,(said:string)=>string|number|null>={sets:spokenSets,reps:spokenReps,dur:spokenDuration,dist:spokenDistance,intensity:spokenIntensity,rest:spokenRest,load:spokenLoad}
 const emptyMeal=():Meal=>({name:'',time:null,items:[{food:'',qty:'',notes:'',subs:''}]})
 const field='mt-1 block w-full rounded-md border p-2 text-sm'
 
-export function RoutineEditor({student,kind,source='profissional',initial,onDone,onCancel}:{student:string,kind:Kind,source?:Source,initial?:Routine|{title:string,notes:string|null,structure:Structure},onDone:()=>void,onCancel:()=>void}){
+export function RoutineEditor({student,kind,source='profissional',initial,onDone,onCancel,mode:startMode='musculacao'}:{student:string,kind:Kind,source?:Source,initial?:Routine|{title:string,notes:string|null,structure:Structure},onDone:()=>void,onCancel:()=>void,mode?:TrainingMode}){
  const [title,setTitle]=useState(initial?.title||''),[notes,setNotes]=useState(initial?.notes||'')
- const [days,setDays]=useState<TrainingDay[]>(initial&&'days' in initial.structure?initial.structure.days:[{key:'seg',name:'Treino A',items:[emptyExercise()]}])
+ const [days,setDays]=useState<TrainingDay[]>(initial&&'days' in initial.structure?initial.structure.days:[startMode==='musculacao'?{key:'seg',name:'Treino A',items:[emptyExercise()]}:{key:'seg',name:trainingModes[startMode].label,items:[emptyItem(startMode)],mode:startMode}])
  const [meals,setMeals]=useState<Meal[]>(initial&&'meals' in initial.structure?initial.structure.meals:[{...emptyMeal(),name:'Café da manhã',time:'07:00'}])
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),library=useExerciseLibrary()
  const id=initial&&'plan_id' in initial?initial.plan_id:null
@@ -118,7 +122,14 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
  // Ditado: "supino reto 4 séries de 10 descanso 60 segundos carga 20 quilos" (vários: diga "próximo" entre eles).
  const [voiceNote,setVoiceNote]=useState<{day:number,text:string}|null>(null)
  const libraryName=(name:string)=>{const n=normalizeName(name);return [...library.map(e=>e.name),...exerciseAnimations.map(e=>e.name)].find(x=>normalizeName(x)===n)??name}
- function addSpoken(i:number,said:string){const found=parseSpokenExercises(said)
+ function addSpokenBlock(i:number,said:string){const mode=modeOf(days[i].mode),found=parseSpokenBlocks(said)
+  if(!found.length){setVoiceNote({day:i,text:`Não entendi em “${said}”. Tente: ${trainingModes[mode].voiceHint}.`});return}
+  const kept=days[i].items.filter(x=>x.name.trim()),max=trainingModes[mode].maxSets
+  const added=found.slice(0,Math.max(0,15-kept.length)).map(f=>({...emptyItem(mode),name:f.name,sets:f.sets!==null?Math.min(f.sets,max):1,reps:f.reps,dur:f.dur,dist:f.dist,intensity:f.intensity,rest:f.rest,load:f.load,notes:f.notes}))
+  if(!added.length){setVoiceNote({day:i,text:'Este dia já tem 15 itens.'});return}
+  updDay(i,{items:[...kept,...added]})
+  setVoiceNote({day:i,text:'Adicionado: '+added.map(a=>a.name+(itemSummary(mode,a)?' · '+itemSummary(mode,a):'')).join(' | ')+'. Confira e ajuste se precisar.'})}
+ function addSpoken(i:number,said:string){if(modeOf(days[i].mode)!=='musculacao'){addSpokenBlock(i,said);return}const found=parseSpokenExercises(said)
   if(!found.length){setVoiceNote({day:i,text:`Não entendi o exercício em “${said}”. Tente: “agachamento, 4 séries de 12, descanso 60 segundos, carga 20 quilos”.`});return}
   const kept=days[i].items.filter(x=>x.name.trim()),room=15-kept.length
   const added=found.slice(0,Math.max(0,room)).map(f=>({...emptyExercise(),name:libraryName(f.name),...(f.sets!==null?{sets:f.sets}:{}),...(f.reps?{reps:f.reps}:{}),...(f.rest?{rest:f.rest}:{}),load:f.load,notes:f.notes}))
@@ -127,15 +138,28 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
   setVoiceNote({day:i,text:'Adicionado: '+added.map(a=>[a.name,a.sets?`${a.sets}×${a.reps}`:a.reps,a.rest&&`descanso ${a.rest}`,a.load].filter(Boolean).join(' · ')).join(' | ')+'. Confira e ajuste se precisar.'})}
  const ytSearch=(name:string)=>'https://www.youtube.com/results?search_query='+encodeURIComponent((name||'exercício')+' execução correta')
  return <form className="space-y-4" onSubmit={e=>{e.preventDefault();void save(false)}}>
+  {modeKeys.filter(k=>trainingModes[k].examples.length).map(k=><datalist key={k} id={'modo-'+k}>{trainingModes[k].examples.map(n=><option key={n} value={n}/>)}</datalist>)}
   <datalist id="biblioteca-369">{[...new Set([...library.map(e=>e.name),...exerciseAnimations.map(e=>e.name)])].map(n=><option key={n} value={n}/>)}</datalist>
   {kind==='treino'&&canDictate()&&<p className="rounded-md bg-[#eef6dc] p-2 text-sm">🎤 <b>Pode falar em vez de digitar:</b> use o botão “Ditar exercício” em cada dia e diga, por exemplo, “supino reto, 4 séries de 10, descanso 60 segundos, carga 20 quilos, observação cotovelos a 45 graus”. Para vários de uma vez, diga “próximo” entre eles.</p>}
   <label className="block font-semibold">Título<Input required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==='treino'?'Ex.: Hipertrofia — mês 1':'Ex.: Plano alimentar — emagrecimento'}/><span className="mt-1 inline-block"><VoiceButton label="Ditar o título" text="Ditar" onText={said=>setTitle(t=>appendSaid(t,said,120))}/></span></label>
   <label className="block font-semibold">Orientações gerais (opcional)<textarea className={field} rows={2} maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)} placeholder={kind==='treino'?'Aquecimento, cuidados, progressão de carga…':'Hidratação, horários, observações…'}/><span className="mt-1 inline-block"><VoiceButton label="Ditar as orientações" text="Ditar" onText={said=>setNotes(t=>appendSaid(t,said,2000))}/></span></label>
   {kind==='treino'?<>{days.map((d,i)=><fieldset key={i} className={card+' space-y-3'}>
    <div className="flex flex-wrap items-end gap-2"><label className="text-sm">Dia<select className={field} value={d.key} onChange={e=>updDay(i,{key:e.target.value as DayKey})}>{dayKeys.filter(k=>k===d.key||free.includes(k)).map(k=><option key={k} value={k}>{dayLabels[k]}</option>)}</select></label>
+    <label className="text-sm">Modalidade<select className={field} value={modeOf(d.mode)} onChange={e=>{const m=e.target.value as TrainingMode,blank=d.items.every(x=>!x.name.trim());updDay(i,{mode:m==='musculacao'?undefined:m,...(blank?{items:[emptyItem(m)]}:{}),...(/^Treino [A-G]$/.test(d.name)||modeKeys.some(k=>trainingModes[k].label===d.name)?{name:m==='musculacao'?'Treino '+String.fromCharCode(65+i):trainingModes[m].label}:{})})}}>{modeKeys.map(k=><option key={k} value={k}>{trainingModes[k].emoji} {trainingModes[k].label}</option>)}</select></label>
     <label className="flex-1 text-sm">Nome do treino<span className="flex gap-2"><Input maxLength={60} value={d.name} onChange={e=>updDay(i,{name:e.target.value})} placeholder="Treino A — pernas"/><VoiceButton label="Ditar o nome do treino" onText={said=>updDay(i,{name:said.slice(0,60)})}/></span></label>
     <Button type="button" variant="outline" aria-label={'Remover '+dayLabels[d.key]} onClick={()=>setDays(x=>x.filter((_,j)=>j!==i))} disabled={days.length<2}><Trash2 aria-hidden="true" className="h-4 w-4"/></Button></div>
-   {d.items.map((it,k)=><div key={k} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-6">
+   {modeOf(d.mode)!=='musculacao'&&d.items.map((it,k)=>{const mode=modeOf(d.mode),info=trainingModes[mode]
+    return <div key={k} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-6">
+    <label className="text-sm sm:col-span-3">{info.item}<span className="flex gap-2"><Input list={mode==='funcional'?'biblioteca-369':'modo-'+mode} maxLength={80} value={it.name} onChange={e=>updEx(i,k,{name:e.target.value})} placeholder={info.itemPlaceholder}/><VoiceButton label={'Ditar '+info.item.toLowerCase()} onText={said=>updEx(i,k,{name:said.replace(/^./,c=>c.toUpperCase()).slice(0,80)})}/></span></label>
+    {(Object.keys(info.fields) as ModeField[]).map(f=>{const meta=info.fields[f]!,val=f==='sets'?(it.sets??''):String((it as Record<string,unknown>)[f]??'')
+     return <label key={f} className="text-sm">{meta.label}<span className="flex gap-1">{f==='sets'?<Input type="number" min={1} max={info.maxSets} value={val} onChange={e=>updEx(i,k,{sets:e.target.value===''?null:Number(e.target.value)})}/>
+      :<Input maxLength={f==='intensity'||f==='load'?40:20} value={val} placeholder={meta.placeholder} onChange={e=>updEx(i,k,{[f]:e.target.value} as Partial<Exercise>)}/>}
+      <VoiceButton label={'Ditar '+meta.label.toLowerCase()} onText={said=>{const v=spokenFor[f](said);if(f==='sets'){const n=spokenSets(said)??Number(String(said).match(/\d+/)?.[0]);if(n>=1&&n<=info.maxSets)updEx(i,k,{sets:n})}else if(v!==null)updEx(i,k,{[f]:String(v)} as Partial<Exercise>)}}/></span></label>})}
+    <label className="text-sm sm:col-span-4">Vídeo do YouTube (opcional)<Input inputMode="url" maxLength={300} value={it.video??''} onChange={e=>updEx(i,k,{video:e.target.value||null})} placeholder="https://youtu.be/..."/></label>
+    <label className="text-sm sm:col-span-5">Observação<span className="flex gap-2"><Input maxLength={300} value={it.notes} onChange={e=>updEx(i,k,{notes:e.target.value})} placeholder="Ex.: manter respiração nasal"/><VoiceButton label="Ditar a observação" onText={said=>updEx(i,k,{notes:appendSaid(it.notes,said,300)})}/></span></label>
+    <Button type="button" variant="outline" className="self-end" aria-label="Remover item" disabled={d.items.length<2} onClick={()=>updDay(i,{items:d.items.filter((_,j)=>j!==k)})}><Trash2 aria-hidden="true" className="h-4 w-4"/></Button>
+   </div>})}
+   {modeOf(d.mode)==='musculacao'&&d.items.map((it,k)=><div key={k} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-6">
     <label className="text-sm sm:col-span-3">Exercício{resolveExercise(it.name,library).animation&&<span className="ml-2 text-xs font-bold text-[#6a8a27]">✓ com animação</span>}<span className="flex gap-2"><Input list="biblioteca-369" maxLength={80} value={it.name} onChange={e=>updEx(i,k,{name:e.target.value})} placeholder="Digite e escolha da biblioteca"/><VoiceButton label="Ditar o exercício" onText={said=>updEx(i,k,{name:libraryName(said.replace(/^./,c=>c.toUpperCase())).slice(0,80)})}/></span></label>
     <label className="text-sm">Séries<span className="flex gap-1"><Input type="number" min={1} max={10} value={it.sets??''} onChange={e=>updEx(i,k,{sets:e.target.value===''?null:Number(e.target.value)})}/><VoiceButton label="Ditar as séries" onText={said=>{const n=spokenSets(said);if(n!==null)updEx(i,k,{sets:n})}}/></span></label>
     <label className="text-sm">Repetições<span className="flex gap-1"><Input maxLength={20} value={it.reps} onChange={e=>updEx(i,k,{reps:e.target.value})} placeholder="8-12"/><VoiceButton label="Ditar as repetições" onText={said=>updEx(i,k,{reps:spokenReps(said)})}/></span></label>
@@ -145,11 +169,12 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
     <label className="text-sm sm:col-span-5">Observação<span className="flex gap-2"><Input maxLength={300} value={it.notes} onChange={e=>updEx(i,k,{notes:e.target.value})} placeholder="Desça até 90°, coluna neutra"/><VoiceButton label="Ditar a observação" onText={said=>updEx(i,k,{notes:appendSaid(it.notes,said,300)})}/></span></label>
     <Button type="button" variant="outline" className="self-end" aria-label="Remover exercício" disabled={d.items.length<2} onClick={()=>updDay(i,{items:d.items.filter((_,j)=>j!==k)})}><Trash2 aria-hidden="true" className="h-4 w-4"/></Button>
    </div>)}
-   {d.items.length<15&&<Button type="button" variant="outline" onClick={()=>updDay(i,{items:[...d.items,emptyExercise()]})}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Exercício</Button>}
-   <VoiceButton label="Ditar exercício por voz" text="Ditar exercício" onText={said=>addSpoken(i,said)}/>
+   {d.items.length<15&&<Button type="button" variant="outline" onClick={()=>updDay(i,{items:[...d.items,emptyItem(modeOf(d.mode))]})}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>{trainingModes[modeOf(d.mode)].item}</Button>}
+   <VoiceButton label="Ditar por voz" text={modeOf(d.mode)==='musculacao'?'Ditar exercício':'Ditar bloco'} onText={said=>addSpoken(i,said)}/>
+   {modeOf(d.mode)!=='musculacao'&&canDictate()&&<p className="text-xs text-[#626274]">Ex.: {trainingModes[modeOf(d.mode)].voiceHint}. Vários: diga “próximo” entre eles.</p>}
    {voiceNote?.day===i&&<p role="status" className="text-sm text-[#33325a]">{voiceNote.text}</p>}
   </fieldset>)}
-  {free.length>0&&<Button type="button" variant="outline" onClick={()=>setDays(d=>[...d,{key:free[0],name:'Treino '+String.fromCharCode(65+d.length),items:[emptyExercise()]}])}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Adicionar dia</Button>}</>
+  {free.length>0&&<Button type="button" variant="outline" onClick={()=>setDays(d=>{const m=modeOf(d[d.length-1]?.mode);return [...d,m==='musculacao'?{key:free[0],name:'Treino '+String.fromCharCode(65+d.length),items:[emptyExercise()]}:{key:free[0],name:trainingModes[m].label,items:[emptyItem(m)],mode:m}]})}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Adicionar dia</Button>}</>
   :<>{meals.map((m,i)=><fieldset key={i} className={card+' space-y-3'}>
    <div className="flex flex-wrap items-end gap-2"><label className="flex-1 text-sm">Refeição<span className="flex gap-2"><Input maxLength={60} value={m.name} onChange={e=>updMeal(i,{name:e.target.value})} placeholder="Almoço"/><VoiceButton label="Ditar a refeição" onText={said=>updMeal(i,{name:said.slice(0,60)})}/></span></label>
     <label className="text-sm">Horário<Input type="time" value={m.time??''} onChange={e=>updMeal(i,{time:e.target.value||null})}/></label>
@@ -172,7 +197,7 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
 export function ProRoutines({owner,links,onAi,focus=false}:{owner:string,links:ParticipantLink[],onAi:(student:string)=>void,focus?:boolean}){
  const students=links.filter(l=>l.state==='active')
  const [student,setStudent]=useState(students[0]?.student_id||''),[rows,setRows]=useState<Routine[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState('')
- const [editing,setEditing]=useState<{kind:Kind,initial?:Routine}|null>(null),[viewing,setViewing]=useState<Routine|null>(null),[logs,setLogs]=useState<{day_key:string,done_on:string}[]>([])
+ const [editing,setEditing]=useState<{kind:Kind,initial?:Routine,mode?:TrainingMode}|null>(null),[viewing,setViewing]=useState<Routine|null>(null),[logs,setLogs]=useState<{day_key:string,done_on:string}[]>([])
  useEffect(()=>{if(!students.some(st=>st.student_id===student)&&students[0])setStudent(students[0].student_id)},[students,student])
  const load=useCallback(async()=>{if(!student)return;setLoading(true);setError('');try{setRows(await listRoutines(student))}catch(err){setError(errorText(err,'Não foi possível carregar.'))}finally{setLoading(false)}},[student])
  useEffect(()=>{setEditing(null);setViewing(null);void load()},[load,owner])
@@ -180,7 +205,7 @@ export function ProRoutines({owner,links,onAi,focus=false}:{owner:string,links:P
  async function act(task:()=>Promise<unknown>){setError('');try{await task();setViewing(null);await load()}catch(err){setError(errorText(err,'Não foi possível concluir.'))}}
  if(!students.length)return <p className={card}>Quando você aceitar um aluno em "Meus alunos", poderá montar o treino ou a dieta dele aqui.</p>
  if(editing)return <div className="space-y-3"><h3 className="text-xl font-extrabold">{editing.initial?'Editar':'Novo'} {editing.kind==='treino'?'treino':'plano alimentar'} · {students.find(s=>s.student_id===student)?.participant_name}</h3>
-  <RoutineEditor student={student} kind={editing.kind} initial={editing.initial} onDone={()=>{setEditing(null);void load()}} onCancel={()=>setEditing(null)}/></div>
+  <RoutineEditor student={student} kind={editing.kind} initial={editing.initial} mode={editing.mode} onDone={()=>{setEditing(null);void load()}} onCancel={()=>setEditing(null)}/></div>
  if(viewing)return <div className="space-y-3"><Button type="button" variant="outline" onClick={()=>setViewing(null)}>← Voltar</Button>
   <h3 className="text-xl font-extrabold">{viewing.title}</h3><p className="text-sm text-[#626274]">{sourceLabel(viewing)} · {viewing.status==='publicado'?'Publicado':viewing.status==='revisao'?'Aguardando sua revisão':'Rascunho'}</p>
   <RoutineDisplay routine={viewing} logs={logs} canLog={false}/>
@@ -192,7 +217,9 @@ export function ProRoutines({owner,links,onAi,focus=false}:{owner:string,links:P
  return <section className="space-y-4" aria-label="Treinos e dietas">
   {!focus&&<label className="block font-semibold">Aluno<select className={field} value={student} onChange={e=>setStudent(e.target.value)}>{students.map(s=><option key={s.student_id} value={s.student_id}>{s.participant_name||'Aluno'}</option>)}</select></label>}
   <div className="flex flex-wrap gap-2"><Button type="button" onClick={()=>setEditing({kind:'treino'})}><Dumbbell aria-hidden="true" className="mr-2 h-4 w-4"/>Novo treino</Button><Button type="button" variant="outline" onClick={()=>setEditing({kind:'dieta'})}><Apple aria-hidden="true" className="mr-2 h-4 w-4"/>Nova dieta</Button><Button type="button" variant="outline" onClick={()=>onAi(student)}><Sparkles aria-hidden="true" className="mr-2 h-4 w-4"/>Montar com IA</Button></div>
-  <p className="text-sm text-[#626274]">Treino: educação física, fisioterapia ou artes marciais. Dieta: só nutricionistas.</p>
+  <div className="space-y-1"><p className="text-sm font-semibold">Novo treino por modalidade (cada dia da semana pode ter a sua):</p>
+   <div className="flex flex-wrap gap-2">{modeKeys.map(k=><Button key={k} type="button" variant="outline" onClick={()=>setEditing({kind:'treino',mode:k})}>{trainingModes[k].emoji} {trainingModes[k].label}</Button>)}</div></div>
+  <p className="text-sm text-[#626274]">Treino: educação física, fisioterapia ou artes marciais. Dieta: só nutricionistas. Todos os treinos têm cronômetro no treino guiado do aluno e podem ser montados por voz.</p>
   {error&&<p role="alert">{error}</p>}
   {loading?<p role="status">Carregando…</p>:!rows.length?<p className={card}>Nenhum plano para este aluno ainda.</p>:
   <ul className="space-y-2">{rows.map(r=><li key={r.plan_id}><button type="button" onClick={()=>setViewing(r)} className={card+' flex w-full items-center gap-3 text-left hover:border-[#a5ce41]'}>
