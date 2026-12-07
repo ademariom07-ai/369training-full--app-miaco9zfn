@@ -39,7 +39,7 @@ export type Database = {
         Relationships: []
       }
       feed_videos: {
-        Row: { id: string; professional_id: string; youtube_id: string; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }
+        Row: { id: string; professional_id: string; youtube_id: string | null; storage_path?: string | null; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }
         Insert: never
         Update: never
         Relationships: []
@@ -784,12 +784,17 @@ export type Database = {
       admin_make_partner: { Args: { p_user: string; p_specialty: string | null; p_credential: string | null; p_reason: string; p_end_student_link: boolean }; Returns: undefined }
       admin_duplicate_credentials: { Args: Record<string, never>; Returns: { credential_key: string; applicant_id: string; applicant_name: string; credential: string; status: string }[] }
       set_my_cpf: { Args: { p_cpf: string; p_request_review: boolean }; Returns: string }
-      my_verification: { Args: Record<string, never>; Returns: { cpf_status: string | null; cpf_masked: string | null; cpf_reason: string | null; partner_status: string | null; partner_reason: string | null; partner_required: boolean; doc_sent: boolean; selfie_sent: boolean; credential_sent: boolean }[] }
-      submit_partner_verification: { Args: { p_doc: string; p_selfie: string; p_credential: string }; Returns: undefined }
+      my_verification: { Args: Record<string, never>; Returns: { cpf_status: string | null; cpf_masked: string | null; cpf_reason: string | null; partner_status: string | null; partner_reason: string | null; partner_required: boolean; doc_sent: boolean; selfie_sent: boolean; credential_sent: boolean; doc_path: string | null; selfie_path: string | null; credential_path: string | null; change_pending: boolean; pending_doc_path: string | null; pending_selfie_path: string | null; pending_credential_path: string | null; change_reason: string | null }[] }
+      submit_partner_verification: { Args: { p_doc: string | null; p_selfie: string | null; p_credential: string | null }; Returns: string[] }
       admin_list_cpf_reviews: { Args: Record<string, never>; Returns: { user_id: string; display_name: string; email: string | null; role: string; cpf_masked: string; created_at: string; other_id: string | null; other_name: string | null; other_email: string | null; other_status: string | null }[] }
       admin_review_cpf: { Args: { p_user: string; p_approve: boolean; p_reason: string }; Returns: undefined }
-      admin_list_partner_verifications: { Args: Record<string, never>; Returns: { user_id: string; display_name: string; email: string | null; specialty: string | null; credential: string | null; cpf_masked: string | null; cpf_status: string | null; doc_path: string | null; selfie_path: string | null; credential_path: string | null; submitted_at: string }[] }
-      admin_review_partner: { Args: { p_user: string; p_approve: boolean; p_reason: string }; Returns: undefined }
+      admin_list_partner_verifications: { Args: Record<string, never>; Returns: { user_id: string; display_name: string; email: string | null; specialty: string | null; credential: string | null; cpf_masked: string | null; cpf_status: string | null; doc_path: string | null; selfie_path: string | null; credential_path: string | null; submitted_at: string; is_change: boolean }[] }
+      admin_review_partner: { Args: { p_user: string; p_approve: boolean; p_reason: string }; Returns: string[] }
+      save_my_registration: { Args: { p_id: string | null; p_kind: string; p_number: string | null; p_uf: string | null; p_entity: string | null; p_modality: string | null; p_graduation: string | null }; Returns: string }
+      delete_my_registration: { Args: { p_id: string }; Returns: undefined }
+      my_registrations: { Args: Record<string, never>; Returns: { id: string; kind: string; number: string | null; uf: string | null; entity: string | null; modality: string | null; graduation: string | null; status: string; review_reason: string | null; submitted_at: string; reviewed_at: string | null }[] }
+      admin_list_registrations: { Args: Record<string, never>; Returns: { id: string; user_id: string; display_name: string; email: string | null; specialty: string | null; application_credential: string | null; kind: string; number: string | null; uf: string | null; entity: string | null; modality: string | null; graduation: string | null; submitted_at: string; was_approved: boolean }[] }
+      admin_review_registration: { Args: { p_id: string; p_approve: boolean; p_reason: string }; Returns: undefined }
       verified_partners: { Args: { p_users: string[] }; Returns: { user_id: string }[] }
       save_assessment: { Args: { p_id: string | null; p_student: string; p_measured_on: string; p_data: Json }; Returns: string }
       delete_assessment: { Args: { p_id: string }; Returns: undefined }
@@ -935,23 +940,27 @@ export type Database = {
       }
       submit_feed_video: {
         Args: { p_url: string; p_title: string; p_description: string | null }
-        Returns: { id: string; professional_id: string; youtube_id: string; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }[]
+        Returns: { id: string; professional_id: string; youtube_id: string | null; storage_path?: string | null; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }[]
+      }
+      submit_feed_video_file: {
+        Args: { p_path: string; p_title: string; p_description: string | null }
+        Returns: { id: string; professional_id: string; youtube_id: string | null; storage_path?: string | null; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }[]
       }
       remove_feed_video: {
         Args: { p_video_id: string }
-        Returns: { id: string; professional_id: string; youtube_id: string; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }[]
+        Returns: { id: string; professional_id: string; youtube_id: string | null; storage_path?: string | null; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }[]
       }
       review_feed_video: {
         Args: { p_video_id: string; p_decision: string; p_reason: string }
-        Returns: { id: string; professional_id: string; youtube_id: string; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }[]
+        Returns: { id: string; professional_id: string; youtube_id: string | null; storage_path?: string | null; title: string; description: string | null; status: string; review_reason: string | null; reviewed_by: string | null; reviewed_at: string | null; approved_at: string | null; created_at: string }[]
       }
       list_feed_videos_for_review: {
         Args: { p_status: string; p_page: number }
-        Returns: { video_id: string; youtube_id: string; title: string; description: string | null; status: string; professional_id: string; professional_name: string; review_reason: string | null; created_at: string }[]
+        Returns: { video_id: string; youtube_id: string | null; title: string; description: string | null; status: string; professional_id: string; professional_name: string; review_reason: string | null; created_at: string; storage_path?: string | null }[]
       }
       student_video_feed: {
         Args: { p_lat: number | null; p_lng: number | null; p_page: number }
-        Returns: { video_id: string; youtube_id: string; title: string; description: string | null; professional_id: string; professional_name: string; specialty: string | null; uf: string | null; city: string | null; neighborhood: string | null; proximity: string; distance_km: number | null; published_at: string }[]
+        Returns: { video_id: string; youtube_id: string | null; title: string; description: string | null; professional_id: string; professional_name: string; specialty: string | null; uf: string | null; city: string | null; neighborhood: string | null; proximity: string; distance_km: number | null; published_at: string; storage_path?: string | null }[]
       }
       booking_hold_minutes: { Args: Record<never, never>; Returns: number }
       set_booking_hold_minutes: { Args: {p_expected:number;p_minutes:number}; Returns:number }

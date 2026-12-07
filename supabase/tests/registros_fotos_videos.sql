@@ -1,0 +1,84 @@
+-- SQL 65: registros profissionais, fotos guardadas (troca em análise) e vídeos em arquivo. Tudo é desfeito no final.
+do $test$
+declare adm uuid := gen_random_uuid(); pro uuid := gen_random_uuid(); pro2 uuid := gen_random_uuid(); al uuid := gen_random_uuid();
+ r1 uuid; r2 uuid; orphans text[]; v public.feed_videos; checks integer := 0;
+begin
+  begin
+    insert into auth.users(id, raw_user_meta_data) values (adm,'{"full_name":"Admin"}'),(pro,'{"full_name":"Paula"}'),(pro2,'{"full_name":"Rui"}'),(al,'{"full_name":"Ana"}');
+    update public.profiles set role = 'admin' where id = adm;
+    update public.profiles set role = 'profissional', approved = true where id in (pro, pro2);
+    set local role authenticated;
+    -- Registros
+    perform set_config('request.jwt.claims', json_build_object('sub', al, 'role','authenticated','is_anonymous',false)::text, true);
+    begin perform public.save_my_registration(null, 'cref', '123456-G', 'SP', null, null, null); raise exception 'student saved registration';
+    exception when insufficient_privilege then checks := checks + 1; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    begin perform public.save_my_registration(null, 'cref', '123456-G', null, null, null, null); raise exception 'no uf';
+    exception when invalid_parameter_value then checks := checks + 1; end;
+    r1 := public.save_my_registration(null, 'cref', '123456-G', 'sp', null, null, null);
+    begin perform public.save_my_registration(null, 'arte_marcial', null, null, 'CBJJ', 'Jiu-jitsu', null); raise exception 'no graduation';
+    exception when invalid_parameter_value then checks := checks + 1; end;
+    r2 := public.save_my_registration(null, 'arte_marcial', '4567', null, 'CBJJ', 'Jiu-jitsu', 'Faixa preta 2º grau');
+    if (select count(*) from public.my_registrations() where status = 'em_analise') <> 2 then raise exception 'pending regs'; end if; checks := checks + 1;
+    -- Outro parceiro não usa o mesmo CREF.
+    perform set_config('request.jwt.claims', json_build_object('sub', pro2, 'role','authenticated','is_anonymous',false)::text, true);
+    begin perform public.save_my_registration(null, 'cref', '0123456/G', 'RJ', null, null, null); raise exception 'duplicate cref';
+    exception when unique_violation then checks := checks + 1; end;
+    -- Admin aprova; alterar volta para análise; salvar igual não muda.
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select count(*) from public.admin_list_registrations() where user_id = pro) <> 2 then raise exception 'admin list regs'; end if; checks := checks + 1;
+    perform public.admin_review_registration(r1, true, 'CREF conferido no site');
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    perform public.save_my_registration(r1, 'cref', '123456-G', 'SP', null, null, null);
+    if (select status from public.my_registrations() where id = r1) <> 'aprovado' then raise exception 'unchanged reset'; end if; checks := checks + 1;
+    perform public.save_my_registration(r1, 'cref', '123457-G', 'SP', null, null, null);
+    if (select status from public.my_registrations() where id = r1) <> 'em_analise' then raise exception 'change not pending'; end if; checks := checks + 1;
+    perform public.delete_my_registration(r2);
+    if (select count(*) from public.my_registrations()) <> 1 then raise exception 'delete'; end if; checks := checks + 1;
+
+    -- Fotos: enviadas, aprovadas, continuam guardadas; troca fica em análise sem perder a verificação.
+    perform public.set_my_cpf('52998224725', false);
+    orphans := public.submit_partner_verification(pro::text || '/aaaaaaaa1.jpg', pro::text || '/aaaaaaaa2.jpg', pro::text || '/aaaaaaaa3.jpg');
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    if not wellness_private.admin_can_read_verification(pro::text || '/aaaaaaaa1.jpg') then raise exception 'admin cannot read pending'; end if; checks := checks + 1;
+    perform public.admin_review_partner(pro, true, 'Documento conferido');
+    if wellness_private.admin_can_read_verification(pro::text || '/aaaaaaaa1.jpg') then raise exception 'admin reads approved photo'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select doc_path from public.my_verification()) <> pro::text || '/aaaaaaaa1.jpg' then raise exception 'photo not kept'; end if; checks := checks + 1;
+    orphans := public.submit_partner_verification(null, pro::text || '/bbbbbbbb2.jpg', null);
+    if (select partner_status from public.my_verification()) <> 'verificado' or not (select change_pending from public.my_verification()) then raise exception 'change state'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    if not (select is_change from public.admin_list_partner_verifications() where user_id = pro) then raise exception 'is_change'; end if; checks := checks + 1;
+    if not wellness_private.admin_can_read_verification(pro::text || '/bbbbbbbb2.jpg') then raise exception 'admin cannot read change'; end if; checks := checks + 1;
+    orphans := public.admin_review_partner(pro, true, 'Nova selfie conferida');
+    if orphans <> array[pro::text || '/aaaaaaaa2.jpg'] then raise exception 'orphans %', orphans; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select selfie_path from public.my_verification()) <> pro::text || '/bbbbbbbb2.jpg' or (select change_pending from public.my_verification()) then raise exception 'change applied'; end if; checks := checks + 1;
+    -- Troca recusada: continua com as fotos atuais.
+    perform public.submit_partner_verification(pro::text || '/cccccccc1.jpg', null, null);
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    orphans := public.admin_review_partner(pro, false, 'Foto ilegível');
+    if orphans <> array[pro::text || '/cccccccc1.jpg'] then raise exception 'reject orphans %', orphans; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select doc_path from public.my_verification()) <> pro::text || '/aaaaaaaa1.jpg' or (select change_reason from public.my_verification()) <> 'Foto ilegível' then raise exception 'reject kept'; end if; checks := checks + 1;
+
+    -- Vídeo em arquivo: só na própria pasta; pendente até o admin aprovar; aparece no feed com storage_path.
+    begin perform public.submit_feed_video_file(pro2::text || '/videoaaaa1.mp4', 'Treino curto', null); raise exception 'foreign folder';
+    exception when invalid_parameter_value then checks := checks + 1; end;
+    select * into v from public.submit_feed_video_file(pro::text || '/videoaaaa1.mp4', 'Treino curto', 'Aquecimento');
+    if v.status <> 'pending' or v.youtube_id is not null then raise exception 'video pending'; end if; checks := checks + 1;
+    if wellness_private.feed_file_visible(v.storage_path) then raise exception 'pending visible'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select storage_path from public.list_feed_videos_for_review('pending', 1) where video_id = v.id) is null then raise exception 'review path'; end if; checks := checks + 1;
+    perform public.review_feed_video(v.id, 'approved', 'ok');
+    perform set_config('request.jwt.claims', json_build_object('sub', al, 'role','authenticated','is_anonymous',false)::text, true);
+    if not wellness_private.feed_file_visible(v.storage_path) then raise exception 'approved not visible'; end if; checks := checks + 1;
+    if (select storage_path from public.student_video_feed(null, null, 1) where video_id = v.id) is null then raise exception 'feed path'; end if; checks := checks + 1;
+    begin perform public.submit_feed_video_file(al::text || '/videoaaaa2.mp4', 'Aluno', null); raise exception 'student uploaded';
+    exception when insufficient_privilege then checks := checks + 1; end;
+    reset role;
+    if checks <> 26 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '26 registration/photo/video checks passed; rolling back fixtures';
+  exception when sqlstate 'W3690' then null;
+  end;
+end $test$;

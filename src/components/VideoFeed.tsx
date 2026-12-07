@@ -1,9 +1,9 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react'
-import {LocateFixed,MapPin,Play} from 'lucide-react'
+import {Film,LocateFixed,MapPin,Play} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {specialties} from '@/lib/supabase/applications'
-import {youtubeVideoId,readMyLocation,readMyVideos,readReviewQueue,readVideoFeed,removeVideo,reviewVideo,saveMyLocation,submitVideo,ufs,youtubeEmbed,youtubeThumbnail,type Coordinates,type FeedItem,type MyLocation,type MyVideo,type ReviewItem} from '@/lib/supabase/videoFeed'
+import {VIDEO_MAX_MB,discardVideoFile,submitVideoFile,uploadFeedVideo,videoFileProblem,videoFileUrl,youtubeVideoId,readMyLocation,readMyVideos,readReviewQueue,readVideoFeed,removeVideo,reviewVideo,saveMyLocation,submitVideo,ufs,youtubeEmbed,youtubeThumbnail,type Coordinates,type FeedItem,type MyLocation,type MyVideo,type ReviewItem} from '@/lib/supabase/videoFeed'
 
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
 
@@ -27,6 +27,22 @@ export function YoutubePlayer({id,title}:{id:string,title:string}){
     <span className="absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#a5ce41] text-[#33325a] shadow-lg"><Play aria-hidden="true" className="ml-1 h-7 w-7"/></span>
    </button>}
  </div>
+}
+
+// Vídeo em arquivo (espaço privado): o endereço temporário só é pedido quando a pessoa toca em reproduzir.
+export function FileVideoPlayer({path,title}:{path:string,title:string}){
+ const [url,setUrl]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ async function play(){setBusy(true);setError('');try{setUrl(await videoFileUrl(path))}catch(err){setError(errorText(err,'Não foi possível abrir o vídeo.'))}finally{setBusy(false)}}
+ return <div className="relative w-full overflow-hidden rounded-[8px_16px_8px_16px] bg-black" style={{aspectRatio:'16/9'}}>
+  {url?<video className="absolute inset-0 h-full w-full" src={url} controls autoPlay playsInline controlsList="nodownload" onContextMenu={e=>e.preventDefault()} aria-label={title}/>
+  :<button type="button" onClick={()=>void play()} disabled={busy} className="group absolute inset-0 flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#33325a] to-[#1f1e3a] text-white" aria-label={'Reproduzir vídeo: '+title}>
+    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#a5ce41] text-[#33325a] shadow-lg"><Play aria-hidden="true" className="ml-1 h-7 w-7"/></span>
+    <span className="px-4 text-center text-sm font-semibold">{busy?'Abrindo…':error||title}</span>
+   </button>}
+ </div>
+}
+export function FeedPlayer({video,title}:{video:{youtube_id:string|null,storage_path:string|null},title:string}){
+ return video.youtube_id?<YoutubePlayer id={video.youtube_id} title={title}/>:video.storage_path?<FileVideoPlayer path={video.storage_path} title={title}/>:null
 }
 
 const placeLabel=(l:{neighborhood:string|null,city:string|null,uf:string|null})=>[l.neighborhood,l.city&&l.uf?`${l.city}/${l.uf}`:l.city].filter(Boolean).join(', ')
@@ -88,7 +104,7 @@ export function StudentVideoFeed({owner,disabled}:{owner:string,disabled:boolean
   {!error&&!loading&&!items.length&&<p className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4">Ainda não há vídeos publicados. Assim que os profissionais compartilharem conteúdos aprovados, eles aparecem aqui.</p>}
   <div className="grid gap-4 lg:grid-cols-2">
    {items.map(item=><article key={item.video_id} className="space-y-3 rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-3">
-    <YoutubePlayer id={item.youtube_id} title={item.title}/>
+    <FeedPlayer video={item} title={item.title}/>
     <div className="px-1 pb-1">
      <h3 className="font-bold">{item.title}</h3>
      <p className="text-sm text-[#626274]">{item.professional_name}{item.specialty&&item.specialty in specialties?' · '+specialties[item.specialty as keyof typeof specialties]:''}</p>
@@ -109,31 +125,46 @@ export function ProfessionalVideos({owner,disabled,team=false}:{owner:string,dis
  const [location,setLocation]=useState<MyLocation|null>(null),[editing,setEditing]=useState(false)
  const [videos,setVideos]=useState<MyVideo[]>([]),[loading,setLoading]=useState(true)
  const [url,setUrl]=useState(''),[title,setTitle]=useState(''),[description,setDescription]=useState('')
+ const [source,setSource]=useState<'link'|'arquivo'>('link'),[file,setFile]=useState<File|null>(null),[preview,setPreview]=useState('')
+ useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview])
+ function chooseFile(f:File|undefined){setError('');setFile(null);setPreview('');if(!f)return;const problem=videoFileProblem(f);if(problem){setError(problem);return}setFile(f);try{setPreview(URL.createObjectURL(f))}catch{/* sem prévia */}}
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const refresh=useCallback(async()=>{setLoading(true);try{setVideos(await readMyVideos())}catch(err){setError(errorText(err,'Não foi possível carregar seus vídeos.'))}finally{setLoading(false)}},[])
  useEffect(()=>{if(!team)readMyLocation().then(l=>{setLocation(l);setEditing(!l)}).catch(()=>setEditing(true));void refresh()},[owner,refresh,team])
  const recognized=url.trim()?youtubeVideoId(url):null
- async function send(){setBusy(true);setError('');setNotice('');try{const sent=await submitVideo({url,title,description});setUrl('');setTitle('');setDescription('');setNotice(sent.status==='approved'?'Vídeo publicado! Ele já aparece no feed dos alunos.':'Vídeo enviado! Ele aparece no feed dos alunos depois da aprovação da equipe.');await refresh()}catch(err){setError(errorText(err,'Não foi possível enviar o vídeo.'))}finally{setBusy(false)}}
+ async function send(){setBusy(true);setError('');setNotice('');try{let sent:MyVideo
+  if(source==='arquivo'){if(!file)throw Error('Escolha o vídeo.');const path=await uploadFeedVideo(owner,file);try{sent=await submitVideoFile({path,title,description})}catch(err){void discardVideoFile(path);throw err}setFile(null);setPreview('')}
+  else sent=await submitVideo({url,title,description})
+  setUrl('');setTitle('');setDescription('');setNotice(sent.status==='approved'?'Vídeo publicado! Ele já aparece no feed dos alunos.':'Vídeo enviado! Ele aparece no feed dos alunos depois da aprovação da equipe.');await refresh()}catch(err){setError(errorText(err,'Não foi possível enviar o vídeo.'))}finally{setBusy(false)}}
  async function remove(video:MyVideo){if(!window.confirm('Retirar este vídeo do feed?'))return;setBusy(true);setError('');try{await removeVideo(video.id);await refresh()}catch(err){setError(errorText(err,'Não foi possível retirar o vídeo.'))}finally{setBusy(false)}}
  return <div className="space-y-6">
-  {!team&&<ol className="grid gap-2 text-sm sm:grid-cols-3">{[['1','Informe sua região',!!location],['2','Cole o link do YouTube',videos.length>0],['3','A equipe aprova e o vídeo vai para o feed',videos.some(v=>v.status==='approved')]].map(([n,label,done])=><li key={n as string} className={'rounded-[8px_16px_8px_16px] border p-3 '+(done?'border-[#a5ce41] bg-[#f3f9e6]':'border-[#dddee4] bg-white')}><span className="font-bold">{done?'✓':n}</span> {label}</li>)}</ol>}
+  {!team&&<ol className="grid gap-2 text-sm sm:grid-cols-3">{[['1','Informe sua região',!!location],['2','Envie o vídeo (link do YouTube ou arquivo)',videos.length>0],['3','A equipe aprova e o vídeo vai para o feed',videos.some(v=>v.status==='approved')]].map(([n,label,done])=><li key={n as string} className={'rounded-[8px_16px_8px_16px] border p-3 '+(done?'border-[#a5ce41] bg-[#f3f9e6]':'border-[#dddee4] bg-white')}><span className="font-bold">{done?'✓':n}</span> {label}</li>)}</ol>}
   {!team&&<section className="space-y-3"><h2 className="text-xl font-bold">Sua região de atendimento</h2>
    {editing?<LocationForm initial={location} disabled={disabled} withCoordinates intro="Os alunos mais próximos veem seus vídeos primeiro. Mostramos só bairro e cidade; o ponto aproximado (opcional) serve para calcular a distância e nunca é exibido." onCancel={location?()=>setEditing(false):undefined} onSaved={l=>{setLocation(l);setEditing(false)}}/>
    :<div className="flex flex-wrap items-center gap-3"><p>{location?placeLabel(location):''}{location?.lat!=null?' · com ponto aproximado':''}</p><Button type="button" variant="outline" disabled={disabled} onClick={()=>setEditing(true)}>Alterar</Button></div>}
   </section>}
   <section className="space-y-3"><h2 className="text-xl font-bold">{team?'Publicar vídeo da equipe':'Enviar vídeo para o feed'}</h2>
-   <p className="text-sm">{team?'Vídeos publicados pelo admin aparecem na hora no feed de todos os alunos, como “Equipe 369 WELLNESS”.':'Publique o vídeo no YouTube (pode ser “não listado”), toque em Compartilhar › Copiar link e cole aqui. A equipe analisa antes de liberar para os alunos.'}</p>
+   <p className="text-sm">{team?'Vídeos publicados pelo admin aparecem na hora no feed de todos os alunos, como “Equipe 369 WELLNESS”.':'Cole um link do YouTube (pode ser “não listado”) ou envie um vídeo curto do seu celular (MP4, WEBM ou MOV, até 3 minutos e '+VIDEO_MAX_MB+' MB). A equipe analisa antes de liberar para os alunos.'}</p>
    <form className="space-y-3" onSubmit={e=>{e.preventDefault();void send()}}>
-    <label className="block">Link do YouTube<Input type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} required maxLength={300} placeholder="https://youtu.be/..." value={url} onChange={e=>setUrl(e.target.value)} disabled={disabled||busy}/></label>
+    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Origem do vídeo">{([['link','Link do YouTube'],['arquivo','Arquivo do celular']] as const).map(([id,label])=><Button key={id} type="button" role="tab" aria-selected={source===id} variant={source===id?'default':'outline'} disabled={busy} onClick={()=>{setSource(id);setError('')}}>{label}</Button>)}</div>
+    {source==='link'?<>
+    <label className="block">Link do YouTube<Input type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} required={source==='link'} maxLength={300} placeholder="https://youtu.be/..." value={url} onChange={e=>setUrl(e.target.value)} disabled={disabled||busy}/></label>
     {url.trim()&&(recognized?<div className="space-y-2"><p className="text-sm font-semibold text-[#4f6b17]">✓ Link reconhecido. Confira o vídeo:</p><div className="max-w-sm"><YoutubePlayer id={recognized} title="Prévia do vídeo"/></div></div>:<p className="text-sm text-red-700">Este link não parece ser de um vídeo do YouTube. Exemplos: https://youtu.be/abc123XYZ00 ou https://www.youtube.com/watch?v=abc123XYZ00</p>)}
+    </>:<div className="space-y-2">
+     <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm font-semibold"><Film aria-hidden="true" className="h-4 w-4"/>{file?'Trocar vídeo':'Escolher ou gravar vídeo'}
+      <input type="file" accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v" className="sr-only" disabled={disabled||busy} onChange={e=>chooseFile(e.target.files?.[0])}/></label>
+     <p className="text-xs text-[#626274]">Até 3 minutos e {VIDEO_MAX_MB} MB. Dica: grave em 720p. O arquivo fica em espaço privado; os alunos só assistem depois da aprovação.</p>
+     {file&&<p className="text-sm font-semibold text-[#4f6b17]">✓ {file.name} ({(file.size/1024/1024).toFixed(1)} MB)</p>}
+     {preview&&<video className="max-h-64 w-full max-w-sm rounded-md bg-black" src={preview} controls playsInline muted/>}
+    </div>}
     <label className="block">Título<Input required minLength={3} maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} disabled={disabled||busy}/></label>
     <label className="block">Descrição (opcional)<textarea maxLength={1000} rows={3} value={description} onChange={e=>setDescription(e.target.value)} disabled={disabled||busy} className="mt-1 block w-full rounded-md border p-2"/></label>
-    <Button type="submit" disabled={disabled||busy||!recognized}>{team?'Publicar no feed':'Enviar para análise'}</Button>
+    <Button type="submit" disabled={disabled||busy||(source==='link'?!recognized:!file)}>{busy&&source==='arquivo'?'Enviando vídeo…':team?'Publicar no feed':'Enviar para análise'}</Button>
    </form>
    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   </section>
   <section className="space-y-3"><h2 className="text-xl font-bold">{team?'Vídeos publicados pela equipe':'Meus vídeos'}</h2>
-   {loading?<p role="status">Carregando…</p>:!videos.length?<p>Você ainda não enviou vídeos.</p>:<ul className="grid gap-4 lg:grid-cols-2">{videos.map(v=><li key={v.id} className="space-y-2 rounded-lg border p-3"><YoutubePlayer id={v.youtube_id} title={v.title}/><p className="font-bold">{v.title}</p><p className="text-sm">{statusLabel[v.status]}{v.review_reason&&v.status!=='approved'?' — '+v.review_reason:''}</p>{(v.status==='pending'||v.status==='approved')&&<Button type="button" variant="outline" disabled={disabled||busy} onClick={()=>void remove(v)}>Retirar</Button>}</li>)}</ul>}
+   {loading?<p role="status">Carregando…</p>:!videos.length?<p>Você ainda não enviou vídeos.</p>:<ul className="grid gap-4 lg:grid-cols-2">{videos.map(v=><li key={v.id} className="space-y-2 rounded-lg border p-3"><FeedPlayer video={v} title={v.title}/><p className="font-bold">{v.title}</p><p className="text-sm">{statusLabel[v.status]}{v.review_reason&&v.status!=='approved'?' — '+v.review_reason:''}</p>{(v.status==='pending'||v.status==='approved')&&<Button type="button" variant="outline" disabled={disabled||busy} onClick={()=>void remove(v)}>Retirar</Button>}</li>)}</ul>}
   </section>
  </div>
 }
@@ -158,7 +189,7 @@ export function AdminVideoReview({owner,disabled}:{owner:string,disabled:boolean
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {tab==='publish'?<ProfessionalVideos owner={owner} disabled={disabled} team/>:tab==='preview'?<StudentVideoFeed owner={owner} disabled={disabled}/>:loading?<p role="status">Carregando…</p>:!rows.length?<p>{tab==='pending'?'Nenhum vídeo aguardando análise.':'Nenhum vídeo publicado.'}</p>:
   <ul className="grid gap-4 lg:grid-cols-2">{rows.map(row=><li key={row.video_id} className="space-y-2 rounded-lg border p-3">
-   <YoutubePlayer id={row.youtube_id} title={row.title}/>
+   <FeedPlayer video={row} title={row.title}/>
    <p className="font-bold">{row.title}</p><p className="text-sm">{row.professional_name} · enviado em {new Date(row.created_at).toLocaleString('pt-BR')}</p>
    {row.description&&<p className="whitespace-pre-line text-sm">{row.description}</p>}
    <label className="block text-sm">Motivo{tab==='pending'?' (obrigatório para recusar)':' (obrigatório para retirar)'}<Input maxLength={1000} value={reasons[row.video_id]||''} onChange={e=>setReasons(r=>({...r,[row.video_id]:e.target.value}))} disabled={disabled||busy}/></label>

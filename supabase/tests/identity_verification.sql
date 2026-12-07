@@ -42,7 +42,7 @@ begin
     if (select selfie_path from public.admin_list_partner_verifications() where user_id = pro) is null then raise exception 'admin list'; end if; checks := checks + 1;
     perform public.admin_review_partner(pro, true, 'Documento e CREF conferidos');
     perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
-    if (select partner_status from public.my_verification()) <> 'verificado' or (select doc_sent from public.my_verification()) then raise exception 'verified/photos kept'; end if; checks := checks + 1;
+    if (select partner_status from public.my_verification()) <> 'verificado' or not (select doc_sent from public.my_verification()) then raise exception 'verified/photos kept'; end if; checks := checks + 1;
     perform public.accept_student_link(a2, 1);
     checks := checks + 1;
     if not exists (select 1 from public.verified_partners(array[pro])) then raise exception 'badge'; end if; checks := checks + 1;
