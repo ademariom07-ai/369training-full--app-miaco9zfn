@@ -114,7 +114,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  useEffect(()=>{setUnread(0);setMenuCounts({});if(state.phase!=='ready'||!state.profile)return;checkUnread();const id=setInterval(()=>{if(document.visibilityState==='visible')checkUnread()},60000);return()=>clearInterval(id)},[state.phase,state.profile?.id,checkUnread])
  useEffect(()=>{setMyPhone('');setPhoneDraft('');setPhoneNote('');setPhoneChecked(false);if(state.phase!=='ready'||!state.profile)return;let alive=true;readMyPhone().then(p=>{if(!alive)return;setPhoneChecked(true);if(p){setMyPhone(p);setPhoneDraft(formatBrazilPhone(p))}}).catch(()=>{});return()=>{alive=false}},[state.phase,state.profile?.id])
  // Lembretes de "Meu perfil": CPF, celular e verificação do parceiro.
- useEffect(()=>{setVerif(null);if(state.phase!=='ready'||!state.profile||state.profile.role==='admin')return;let alive=true;myVerification().then(v=>{if(alive)setVerif(v)}).catch(()=>{});return()=>{alive=false}},[state.phase,state.profile?.id,state.profile?.role,state.profile?.approved,view])
+ useEffect(()=>{setVerif(null);if(state.phase!=='ready'||!state.profile||state.profile.role==='admin')return;let alive=true;myVerification().then(v=>{if(alive)setVerif(v)}).catch(()=>{});return()=>{alive=false}},[state.phase,state.profile?.id,state.profile?.role,state.profile?.approved,view==='perfil'||view==='cadastro'])
  useEffect(()=>{setLinkOwner(null);setEnding(null);setName(state.profile?.display_name||'');setLinks([]);setLinkError('');setLinksLoading(false);let active=true
   if(state.phase==='ready'&&state.profile){
    setLinksLoading(true)

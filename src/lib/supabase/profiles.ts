@@ -6,15 +6,33 @@ export type OwnProfile = Database['public']['Tables']['profiles']['Row']
 const fields = 'id,display_name,role,approved,created_at'
 type Client = SupabaseClient<Database>
 
+// A conferência do token no servidor (getUser) era feita antes de CADA leitura/gravação, dobrando as idas à internet.
+// Agora o resultado vale para o mesmo token por até 5 minutos (e chamadas simultâneas compartilham a mesma conferência).
+// O banco continua validando o token em toda chamada; token novo (renovado ou outra conta) é conferido de novo.
+const IDENTITY_TTL_MS = 5 * 60 * 1000
+const identityCache = new WeakMap<object, Map<string, { at: number; check: Promise<string> }>>()
+function checkToken(client: Client, token: string, sessionUser: string) {
+  let perClient = identityCache.get(client)
+  if (!perClient) { perClient = new Map(); identityCache.set(client, perClient) }
+  const key = token + '|' + sessionUser
+  const hit = perClient.get(key)
+  if (hit && Date.now() - hit.at < IDENTITY_TTL_MS) return hit.check
+  const check = client.auth.getUser(token).then(verified => {
+    if (verified.error || !verified.data.user || verified.data.user.is_anonymous || verified.data.user.id !== sessionUser) throw new Error('Sessão indisponível.')
+    return verified.data.user.id
+  })
+  perClient.clear()
+  perClient.set(key, { at: Date.now(), check })
+  check.catch(() => { if (perClient!.get(key)?.check === check) perClient!.delete(key) })
+  return check
+}
 export async function verifiedIdentity(client: Client) {
   const { data, error } = await client.auth.getSession()
   if (error || !data.session) throw new Error('Entre na sua conta Supabase.')
   const token = data.session.access_token
-  const verified = await client.auth.getUser(token)
-  if (verified.error || !verified.data.user || verified.data.user.is_anonymous || verified.data.user.id !== data.session.user.id) {
-    throw new Error('Sessão indisponível.')
-  }
-  return { id: verified.data.user.id, token }
+  if ((data.session.user as { is_anonymous?: boolean }).is_anonymous) throw new Error('Sessão indisponível.')
+  const id = await checkToken(client, token, data.session.user.id)
+  return { id, token }
 }
 export async function assertSessionUnchanged(client: Client, actor: { id: string; token: string }) {
   const { data, error } = await client.auth.getSession()
