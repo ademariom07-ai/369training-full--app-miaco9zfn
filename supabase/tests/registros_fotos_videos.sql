@@ -109,3 +109,34 @@ begin
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;
+
+-- SQL 67: excluir registro aprovado vira pedido; admin confirma e o registro do pedido de parceiro é atualizado.
+do $test$
+declare adm uuid := gen_random_uuid(); pro uuid := gen_random_uuid(); r1 uuid; checks integer := 0;
+begin
+  begin
+    insert into auth.users(id, raw_user_meta_data) values (adm,'{"full_name":"Admin"}'),(pro,'{"full_name":"Paula"}');
+    update public.profiles set role = 'admin' where id = adm;
+    update public.profiles set role = 'profissional', approved = true where id = pro;
+    insert into public.professional_applications(applicant_id, applicant_name, specialty, credential, status, reviewed_at, review_reason)
+     values (pro, 'Paula', 'educacao_fisica', 'CREF antigo 222222-G/SP', 'approved', now(), 'ok');
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    r1 := public.save_my_registration(null, 'cref', '777777-G', 'SP', null, null, null);
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    perform public.admin_review_registration(r1, true, 'Conferido');
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    perform public.delete_my_registration(r1);
+    if (select status from public.my_registrations() where id = r1) <> 'exclusao' then raise exception 'not a request'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select action from public.admin_list_registrations() where id = r1) <> 'exclusao' then raise exception 'admin action'; end if; checks := checks + 1;
+    if (public.menu_badges()->>'verificacoes')::int < 1 then raise exception 'badge'; end if; checks := checks + 1;
+    perform public.admin_review_registration(r1, true, 'Exclusão confirmada');
+    reset role;
+    if exists (select 1 from public.professional_registrations where id = r1) then raise exception 'not deleted'; end if; checks := checks + 1;
+    if (select credential from public.professional_applications where applicant_id = pro) not like 'Excluído pelo parceiro%' then raise exception 'credential kept'; end if; checks := checks + 1;
+    if checks <> 5 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '5 deletion checks passed; rolling back fixtures';
+  exception when sqlstate 'W3690' then null;
+  end;
+end $test$;

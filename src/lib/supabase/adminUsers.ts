@@ -6,7 +6,7 @@ import {verifiedIdentity,assertSessionUnchanged} from './profiles'
 // Admin: gestão de usuários (migração 20261127120000).
 type Client=SupabaseClient<Database>
 export type AdminUser={user_id:string,display_name:string,email:string|null,role:string,approved:boolean,created_at:string,last_sign_in_at:string|null,application_status:string|null,application_version:number|null,specialty:string|null,credential:string|null,active_links:number,deleted:boolean,registrations?:UserRegistration[]}
-export type UserRegistration={id:string,kind:string,label:string,status:'em_analise'|'aprovado'|'recusado',reviewed_at:string|null}
+export type UserRegistration={id:string,kind:string,label:string,status:'em_analise'|'aprovado'|'recusado'|'exclusao',reviewed_at:string|null}
 export type UserFilter=''|'pedido_pendente'|'aluno'|'profissional'|'parceiro_pendente'|'admin'
 export const filterLabels:Record<UserFilter,string>={'':'Todos',pedido_pendente:'Pedidos de parceiro',aluno:'Alunos',profissional:'Parceiros ativos',parceiro_pendente:'Parceiros suspensos/pendentes',admin:'Admins'}
 export const specialtyLabels:Record<string,string>={educacao_fisica:'Educação física',nutricao:'Nutrição',fisioterapia:'Fisioterapia',psicologia:'Psicologia',artes_marciais:'Artes marciais'}

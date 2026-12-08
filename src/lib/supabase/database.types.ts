@@ -794,7 +794,7 @@ export type Database = {
       admin_user_registrations: { Args: { p_users: string[] }; Returns: { user_id: string; id: string; kind: string; label: string; status: string; reviewed_at: string | null }[] }
       delete_my_registration: { Args: { p_id: string }; Returns: undefined }
       my_registrations: { Args: Record<string, never>; Returns: { id: string; kind: string; number: string | null; uf: string | null; entity: string | null; modality: string | null; graduation: string | null; status: string; review_reason: string | null; submitted_at: string; reviewed_at: string | null }[] }
-      admin_list_registrations: { Args: Record<string, never>; Returns: { id: string; user_id: string; display_name: string; email: string | null; specialty: string | null; application_credential: string | null; kind: string; number: string | null; uf: string | null; entity: string | null; modality: string | null; graduation: string | null; submitted_at: string; was_approved: boolean }[] }
+      admin_list_registrations: { Args: Record<string, never>; Returns: { id: string; user_id: string; display_name: string; email: string | null; specialty: string | null; application_credential: string | null; kind: string; number: string | null; uf: string | null; entity: string | null; modality: string | null; graduation: string | null; submitted_at: string; was_approved: boolean; action?: string }[] }
       admin_review_registration: { Args: { p_id: string; p_approve: boolean; p_reason: string }; Returns: undefined }
       verified_partners: { Args: { p_users: string[] }; Returns: { user_id: string }[] }
       save_assessment: { Args: { p_id: string | null; p_student: string; p_measured_on: string; p_data: Json }; Returns: string }

@@ -12,8 +12,8 @@ import {specialtyLabels} from '@/lib/supabase/adminUsers'
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
 const empty:RegistrationInput={kind:'cref',number:'',uf:'',entity:'',modality:'',graduation:''}
-const statusText:Record<Registration['status'],string>={em_analise:'Em análise',aprovado:'Aprovado',recusado:'Recusado'}
-const statusTone:Record<Registration['status'],string>={em_analise:'bg-amber-100 text-amber-900',aprovado:'bg-[#eef6dc] text-[#4d6b14]',recusado:'bg-red-100 text-red-800'}
+const statusText:Record<Registration['status'],string>={em_analise:'Em análise',aprovado:'Aprovado',recusado:'Recusado',exclusao:'Exclusão em análise'}
+const statusTone:Record<Registration['status'],string>={em_analise:'bg-amber-100 text-amber-900',aprovado:'bg-[#eef6dc] text-[#4d6b14]',recusado:'bg-red-100 text-red-800',exclusao:'bg-amber-100 text-amber-900'}
 const entities=['CBJJ','IBJJF','CBJ','CBK','CBTKD','CBMT','CBBoxe','CBC (Capoeira)','Federação estadual']
 const modalities=['Jiu-jitsu','Judô','Karatê','Taekwondo','Muay Thai','Boxe','Capoeira','Kung fu','MMA','Kickboxing']
 const numberHints:Record<Exclude<RegistrationKind,'arte_marcial'>,string>={cref:'Ex.: 123456-G',crp:'Ex.: 06/123456',crn:'Ex.: 12345',crefito:'Ex.: 123456-F'}
@@ -30,8 +30,9 @@ export default function ProfessionalRegistrations({owner,disabled=false}:{owner:
   try{const was=rows?.find(r=>r.id===editing);await saveRegistration(editing==='new'?null:editing,form);setEditing(null)
    setNotice(was?.status==='aprovado'?'Alteração salva. O registro voltou para a análise da equipe 369.':'Registro enviado para a análise da equipe 369.');load()}
   catch(err){setError(errorText(err,'Não foi possível salvar o registro.'))}finally{setBusy(false)}}
- async function remove(r:Registration){if(!window.confirm(`Apagar o registro ${registrationLabel(r)}?`))return;setBusy(true);setError('')
-  try{await deleteRegistration(r.id);setNotice('Registro apagado.');load()}catch(err){setError(errorText(err,'Não foi possível apagar.'))}finally{setBusy(false)}}
+ async function remove(r:Registration){const approved=r.status==='aprovado'||r.status==='exclusao'
+  if(!window.confirm(approved?`O registro ${registrationLabel(r)} já foi aprovado. A exclusão vai para a equipe 369 confirmar. Pedir a exclusão?`:`Apagar o registro ${registrationLabel(r)}?`))return;setBusy(true);setError('')
+  try{await deleteRegistration(r.id);setNotice(approved?'Pedido de exclusão enviado. A equipe 369 confirma e o registro sai do seu cadastro.':'Registro apagado.');load()}catch(err){setError(errorText(err,'Não foi possível apagar.'))}finally{setBusy(false)}}
  const martial=form.kind==='arte_marcial',problem=registrationProblem(form)
  return <section className={card+' space-y-3'} aria-label="Registros profissionais">
   <h3 className="flex items-center gap-2 text-lg font-extrabold"><Award aria-hidden="true" className="h-5 w-5"/>Registros profissionais</h3>
@@ -77,18 +78,19 @@ export function AdminRegistrations(){
  const load=useCallback(()=>{adminListRegistrations().then(setRows).catch(err=>{setRows([]);setError(errorText(err,'Não foi possível carregar.'))})},[])
  useEffect(()=>{load()},[load])
  async function decide(id:string,approve:boolean){setError('');setNotice('')
-  try{await adminReviewRegistration(id,approve,reason[id]??'');setNotice(approve?'Registro aprovado.':'Registro recusado. O parceiro vê o motivo.');load()}catch(err){setError(errorText(err,'Não foi possível registrar.'))}}
+  try{const del=rows?.find(r=>r.id===id)?.action==='exclusao';await adminReviewRegistration(id,approve,reason[id]??'')
+   setNotice(del?(approve?'Registro excluído. O cadastro do parceiro em Usuários já foi atualizado.':'Exclusão recusada. O registro continua aprovado.'):approve?'Registro aprovado.':'Registro recusado. O parceiro vê o motivo.');load()}catch(err){setError(errorText(err,'Não foi possível registrar.'))}}
  return <div className="space-y-3">
   <h3 className="text-lg font-extrabold">Registros profissionais</h3>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status" className={card+' border-[#a5ce41]'}>{notice}</p>}
   {!rows?<p role="status">Carregando…</p>:!rows.length?<p className={card}>Nenhum registro aguardando análise.</p>:rows.map(r=>{const look=councilLookup[lookupByKind[r.kind]??'']
    return <article key={r.id} className={card+' space-y-2'}>
-    <p className="font-extrabold">{r.display_name} <span className="text-sm font-normal text-[#626274]">{r.email}</span>{r.was_approved&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold">Alteração</span>}</p>
+    <p className="font-extrabold">{r.display_name} <span className="text-sm font-normal text-[#626274]">{r.email}</span>{r.action==='exclusao'?<span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800">Pedido de exclusão</span>:r.was_approved&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold">Alteração</span>}</p>
     <p className="text-sm">{registrationKinds[r.kind as RegistrationKind]??r.kind}: <b>{registrationLabel({kind:r.kind as RegistrationKind,number:r.number,uf:r.uf,entity:r.entity,modality:r.modality,graduation:r.graduation})}</b></p>
     <p className="text-sm text-[#626274]">Área: {specialtyLabels[r.specialty??'']??r.specialty??'—'} · informado no pedido de acesso: {r.application_credential??'—'}</p>
     {look&&<p className="text-sm">{look.url?<a className="underline" href={look.url} target="_blank" rel="noreferrer">{look.label}</a>:look.label}</p>}
     <label className="block text-sm font-semibold">Motivo<Input maxLength={300} value={reason[r.id]??''} onChange={e=>setReason(x=>({...x,[r.id]:e.target.value}))} placeholder="Ex.: conferido no site do conselho"/></label>
-    <div className="flex flex-wrap gap-2"><Button type="button" onClick={()=>void decide(r.id,true)}>Aprovar</Button><Button type="button" variant="outline" onClick={()=>void decide(r.id,false)}>Recusar</Button></div>
+    <div className="flex flex-wrap gap-2"><Button type="button" onClick={()=>void decide(r.id,true)}>{r.action==='exclusao'?'Confirmar exclusão':'Aprovar'}</Button><Button type="button" variant="outline" onClick={()=>void decide(r.id,false)}>{r.action==='exclusao'?'Manter registro':'Recusar'}</Button></div>
    </article>})}
  </div>
 }

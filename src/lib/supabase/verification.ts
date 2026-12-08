@@ -93,7 +93,7 @@ export const councilLookup:Record<string,{label:string,url:string|null}>={
 // ----- Registros profissionais (SQL 65): conselhos e filiação de artes marciais. Alterou → volta para análise. -----
 export type RegistrationKind='cref'|'crp'|'crn'|'crefito'|'arte_marcial'
 export const registrationKinds:Record<RegistrationKind,string>={cref:'CREF (Educação Física)',crp:'CRP (Psicologia)',crn:'CRN (Nutrição)',crefito:'CREFITO (Fisioterapia)',arte_marcial:'Filiação de artes marciais'}
-export type Registration={id:string,kind:RegistrationKind,number:string|null,uf:string|null,entity:string|null,modality:string|null,graduation:string|null,status:'em_analise'|'aprovado'|'recusado',review_reason:string|null,submitted_at:string,reviewed_at:string|null}
+export type Registration={id:string,kind:RegistrationKind,number:string|null,uf:string|null,entity:string|null,modality:string|null,graduation:string|null,status:'em_analise'|'aprovado'|'recusado'|'exclusao',review_reason:string|null,submitted_at:string,reviewed_at:string|null}
 export type RegistrationInput={kind:RegistrationKind,number:string,uf:string,entity:string,modality:string,graduation:string}
 const regKnown=['Registros disponíveis para parceiros.','Escolha o tipo de registro.','Escolha o estado (UF).','Informe a federação, a modalidade e a graduação.','Informe o número do registro.',
  'Este registro já está cadastrado em outra conta. Se ele é seu, fale com a equipe 369.','Você pode ter até 6 registros.','Registro indisponível.','O nº de filiação precisa ter números (ou deixe em branco).']
