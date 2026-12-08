@@ -96,10 +96,10 @@ export const registrationKinds:Record<RegistrationKind,string>={cref:'CREF (Educ
 export type Registration={id:string,kind:RegistrationKind,number:string|null,uf:string|null,entity:string|null,modality:string|null,graduation:string|null,status:'em_analise'|'aprovado'|'recusado',review_reason:string|null,submitted_at:string,reviewed_at:string|null}
 export type RegistrationInput={kind:RegistrationKind,number:string,uf:string,entity:string,modality:string,graduation:string}
 const regKnown=['Registros disponíveis para parceiros.','Escolha o tipo de registro.','Escolha o estado (UF).','Informe a federação, a modalidade e a graduação.','Informe o número do registro.',
- 'Este registro já está cadastrado em outra conta. Se ele é seu, fale com a equipe 369.','Você pode ter até 6 registros.','Registro indisponível.']
+ 'Este registro já está cadastrado em outra conta. Se ele é seu, fale com a equipe 369.','Você pode ter até 6 registros.','Registro indisponível.','O nº de filiação precisa ter números (ou deixe em branco).']
 known.push(...regKnown)
 export function registrationLabel(r:Pick<Registration,'kind'|'number'|'uf'|'entity'|'modality'|'graduation'>){
- if(r.kind==='arte_marcial')return [r.modality,r.graduation,r.entity,r.number?`nº ${r.number}`:null].filter(Boolean).join(' · ')
+ if(r.kind==='arte_marcial')return [(r.entity??'')+(r.number?` nº ${r.number}`:''),r.modality,r.graduation].filter(Boolean).join(' · ')
  return `${r.kind.toUpperCase()} ${r.number??''}${r.uf?`/${r.uf}`:''}`.trim()
 }
 // Mesmas regras do banco, para avisar antes de enviar.
@@ -108,6 +108,7 @@ export function registrationProblem(i:RegistrationInput):string|null{
  if(i.kind==='arte_marcial'){
   const ok=(v:string,min:number,max:number)=>v.trim().length>=min&&v.trim().length<=max
   if(!ok(i.entity,2,80)||!ok(i.modality,2,60)||!ok(i.graduation,2,60)||i.number.trim().length>30)return 'Informe a federação, a modalidade e a graduação.'
+  if(i.number.trim()&&!/\d/.test(i.number))return 'O nº de filiação precisa ter números (ou deixe em branco).'
   return null
  }
  const n=i.number.trim();if(n.length<3||n.length>30||!/\d/.test(n))return 'Informe o número do registro.'

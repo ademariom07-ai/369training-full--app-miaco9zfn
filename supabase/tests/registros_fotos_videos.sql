@@ -82,3 +82,30 @@ begin
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;
+
+-- SQL 66: número sem UF repetida; aprovação substitui o registro do pedido; admin vê os registros.
+do $test$
+declare adm uuid := gen_random_uuid(); pro uuid := gen_random_uuid(); r1 uuid; checks integer := 0;
+begin
+  begin
+    insert into auth.users(id, raw_user_meta_data) values (adm,'{"full_name":"Admin"}'),(pro,'{"full_name":"Paula"}');
+    update public.profiles set role = 'admin' where id = adm;
+    update public.profiles set role = 'profissional', approved = true where id = pro;
+    insert into public.professional_applications(applicant_id, applicant_name, specialty, credential, status, reviewed_at, review_reason)
+     values (pro, 'Paula', 'educacao_fisica', 'CREF antigo 111111-G/SP', 'approved', now(), 'ok');
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    r1 := public.save_my_registration(null, 'cref', '456456g/sp', null, null, null, null);
+    if (select number || '/' || uf from public.my_registrations() where id = r1) <> '456456G/SP' then raise exception 'normalize'; end if; checks := checks + 1;
+    begin perform public.save_my_registration(null, 'arte_marcial', 'CBJJ', null, 'CBJJ', 'Jiu-jitsu', 'Faixa preta'); raise exception 'number without digits';
+    exception when invalid_parameter_value then checks := checks + 1; end;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select label from public.admin_user_registrations(array[pro]) where id = r1) <> 'CREF 456456G/SP' then raise exception 'admin label'; end if; checks := checks + 1;
+    perform public.admin_review_registration(r1, true, 'Conferido');
+    reset role;
+    if (select credential from public.professional_applications where applicant_id = pro) <> 'CREF 456456G/SP' then raise exception 'credential not replaced'; end if; checks := checks + 1;
+    if checks <> 4 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '4 admin registration checks passed; rolling back fixtures';
+  exception when sqlstate 'W3690' then null;
+  end;
+end $test$;

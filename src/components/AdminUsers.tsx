@@ -56,6 +56,7 @@ function UserRow({u,mode,setMode,onDone}:{u:AdminUser,mode:Mode|null,setMode:(m:
    <div className="min-w-0"><p className="font-extrabold">{u.display_name||'Sem nome'}</p><p className="break-all text-sm text-[#626274]">{u.email||'—'}</p>
     <p className="text-sm"><span className="font-semibold">{roleText(u)}</span> · desde {dateBr(u.created_at)} · último acesso {dateBr(u.last_sign_in_at)}{u.active_links?` · ${u.active_links} vínculo(s) ativo(s)`:''}</p>
     {u.application_status&&<p className="text-sm">{pending?'🟠 Pedido de parceiro':'Pedido de parceiro'}: {specialtyLabels[u.specialty??'']??u.specialty} · registro {u.credential} · {u.application_status==='pending'?'aguardando análise':u.application_status==='approved'?'aprovado':'recusado'}</p>}
+    {!!u.registrations?.length&&<p className="text-sm">Registros: {u.registrations.map((r,i)=><span key={r.id}>{i>0&&' · '}<b>{r.label}</b> <span className={r.status==='aprovado'?'text-[#4d6b14]':r.status==='em_analise'?'text-amber-700':'text-red-700'}>({r.status==='aprovado'?'✓ aprovado':r.status==='em_analise'?'em análise':'recusado'})</span></span>)}</p>}
    </div>
    {u.role!=='admin'&&!u.deleted&&<div className="flex flex-wrap gap-2">
     {pending&&<><Button type="button" onClick={()=>setMode({kind:'aprovar',user:u})}><UserCheck aria-hidden="true" className="mr-1 h-4 w-4"/>Aprovar</Button><Button type="button" variant="outline" onClick={()=>setMode({kind:'recusar',user:u})}>Recusar</Button></>}

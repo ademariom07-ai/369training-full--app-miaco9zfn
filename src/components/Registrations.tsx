@@ -35,12 +35,12 @@ export default function ProfessionalRegistrations({owner,disabled=false}:{owner:
  const martial=form.kind==='arte_marcial',problem=registrationProblem(form)
  return <section className={card+' space-y-3'} aria-label="Registros profissionais">
   <h3 className="flex items-center gap-2 text-lg font-extrabold"><Award aria-hidden="true" className="h-5 w-5"/>Registros profissionais</h3>
-  <p className="text-sm text-[#626274]">Informe seu conselho (CREF, CRP, CRN, CREFITO) e, se tiver, sua filiação de artes marciais. Todo registro novo ou alterado passa pela análise da equipe 369. Cada número só pode estar em uma conta.</p>
+  <p className="text-sm text-[#626274]">Informe seu conselho (CREF, CRP, CRN, CREFITO) e, se tiver, sua filiação de artes marciais. Mudou de número ou de graduação? Toque em <b>Atualizar</b>: o registro vai para a análise da equipe 369 e, quando aprovado, substitui o antigo no seu cadastro. Cada número só pode estar em uma conta.</p>
   {!rows?<p role="status">Carregando…</p>:!rows.length&&editing===null?<p className="text-sm">Nenhum registro informado ainda.</p>:
    <ul className="space-y-2">{rows.map(r=><li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
     <div><p className="font-bold">{registrationKinds[r.kind]}</p><p className="text-sm">{registrationLabel(r)}</p>
      <p className="mt-1 text-xs"><span className={'rounded-full px-2 py-0.5 font-bold '+statusTone[r.status]}>{statusText[r.status]}</span>{r.status==='recusado'&&r.review_reason?` — ${r.review_reason}`:''}</p></div>
-    <div className="flex gap-2"><Button type="button" variant="outline" disabled={disabled||busy} onClick={()=>edit(r)} aria-label={'Editar '+registrationLabel(r)}><Pencil aria-hidden="true" className="h-4 w-4"/></Button>
+    <div className="flex gap-2"><Button type="button" variant="outline" disabled={disabled||busy} onClick={()=>edit(r)} aria-label={'Atualizar '+registrationLabel(r)}><Pencil aria-hidden="true" className="mr-1 h-4 w-4"/>Atualizar</Button>
      <Button type="button" variant="outline" disabled={disabled||busy} onClick={()=>void remove(r)} aria-label={'Apagar '+registrationLabel(r)}><Trash2 aria-hidden="true" className="h-4 w-4"/></Button></div>
    </li>)}</ul>}
   {editing===null?<Button type="button" variant="outline" disabled={disabled||busy||!rows||rows.length>=6} onClick={()=>edit(null)}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Adicionar registro</Button>

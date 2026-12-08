@@ -12,10 +12,11 @@ describe('registros profissionais (SQL 65)',()=>{
  it('artes marciais exigem federação, modalidade e graduação; número é opcional',()=>{
   expect(registrationProblem({...base,kind:'arte_marcial',entity:'CBJJ',modality:'Jiu-jitsu'})).toBe('Informe a federação, a modalidade e a graduação.')
   expect(registrationProblem({...base,kind:'arte_marcial',entity:'CBJJ',modality:'Jiu-jitsu',graduation:'Faixa preta'})).toBeNull()
+  expect(registrationProblem({...base,kind:'arte_marcial',number:'CBJJ',entity:'CBJJ',modality:'Jiu-jitsu',graduation:'Faixa preta'})).toMatch(/precisa ter números/)
  })
  it('monta o rótulo',()=>{
   expect(registrationLabel({kind:'cref',number:'123456-G',uf:'SP',entity:null,modality:null,graduation:null})).toBe('CREF 123456-G/SP')
-  expect(registrationLabel({kind:'arte_marcial',number:'45',uf:null,entity:'CBJJ',modality:'Jiu-jitsu',graduation:'Faixa preta'})).toBe('Jiu-jitsu · Faixa preta · CBJJ · nº 45')
+  expect(registrationLabel({kind:'arte_marcial',number:'45',uf:null,entity:'CBJJ',modality:'Jiu-jitsu',graduation:'Faixa preta'})).toBe('CBJJ nº 45 · Jiu-jitsu · Faixa preta')
  })
 })
 describe('vídeo em arquivo',()=>{

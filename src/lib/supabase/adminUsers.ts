@@ -5,7 +5,8 @@ import {verifiedIdentity,assertSessionUnchanged} from './profiles'
 
 // Admin: gestão de usuários (migração 20261127120000).
 type Client=SupabaseClient<Database>
-export type AdminUser={user_id:string,display_name:string,email:string|null,role:string,approved:boolean,created_at:string,last_sign_in_at:string|null,application_status:string|null,application_version:number|null,specialty:string|null,credential:string|null,active_links:number,deleted:boolean}
+export type AdminUser={user_id:string,display_name:string,email:string|null,role:string,approved:boolean,created_at:string,last_sign_in_at:string|null,application_status:string|null,application_version:number|null,specialty:string|null,credential:string|null,active_links:number,deleted:boolean,registrations?:UserRegistration[]}
+export type UserRegistration={id:string,kind:string,label:string,status:'em_analise'|'aprovado'|'recusado',reviewed_at:string|null}
 export type UserFilter=''|'pedido_pendente'|'aluno'|'profissional'|'parceiro_pendente'|'admin'
 export const filterLabels:Record<UserFilter,string>={'':'Todos',pedido_pendente:'Pedidos de parceiro',aluno:'Alunos',profissional:'Parceiros ativos',parceiro_pendente:'Parceiros suspensos/pendentes',admin:'Admins'}
 export const specialtyLabels:Record<string,string>={educacao_fisica:'Educação física',nutricao:'Nutrição',fisioterapia:'Fisioterapia',psicologia:'Psicologia',artes_marciais:'Artes marciais'}
@@ -23,7 +24,15 @@ const reasonOk=(r:string)=>{const t=r.trim();if(t.length<3||t.length>500)throw E
 
 export async function adminListUsers(query:string,filter:UserFilter,page=1,client:Client=getSupabaseClient()):Promise<AdminUser[]>{
  const rows=await call(client,()=>client.rpc('admin_list_users',{p_query:query.trim().slice(0,120)||null,p_role:filter||null,p_page:page}),'Não foi possível carregar os usuários.')
- return (Array.isArray(rows)?rows:[]).filter(r=>r&&uuid.test(r.user_id))
+ const users=(Array.isArray(rows)?rows:[]).filter(r=>r&&uuid.test(r.user_id)) as AdminUser[]
+ // Registros profissionais atuais (SQL 66). Se ainda não existir no banco, a lista aparece sem eles.
+ const ids=users.filter(u=>u.role==='profissional'||u.application_status).map(u=>u.user_id).slice(0,100)
+ if(ids.length)try{
+  const {data,error}=await client.rpc('admin_user_registrations',{p_users:ids})
+  if(!error&&Array.isArray(data)){const by=new Map<string,UserRegistration[]>();for(const r of data){const list=by.get(r.user_id)??[];list.push({id:r.id,kind:r.kind,label:r.label,status:r.status as UserRegistration['status'],reviewed_at:r.reviewed_at});by.set(r.user_id,list)}
+   for(const u of users)u.registrations=by.get(u.user_id)??[]}
+ }catch{/* sem registros */}
+ return users
 }
 export async function adminSetPartner(user:string,active:boolean,reason:string,client:Client=getSupabaseClient()){
  const r=reasonOk(reason);await call(client,()=>client.rpc('admin_set_partner',{p_user:user,p_active:active,p_reason:r}),'Não foi possível alterar.',true)
