@@ -1,8 +1,11 @@
 // 369 WELLNESS · Service worker do app instalado (PWA).
-// - Páginas: sempre busca a versão mais nova na rede; sem internet, mostra /offline.html.
+// - Páginas: busca a versão mais nova na rede. Se a rede demorar mais de 3 s (4G fraco), abre a última
+//   versão guardada do app (/acesso) e o aviso de "versão nova" cuida da atualização. Sem internet: /offline.html.
+// - Estilos da marca (/brand.css): abre o guardado na hora e atualiza em segundo plano.
 // - Arquivos com versão no nome (/access-assets) e imagens da marca: guardados no aparelho.
 // - Nunca guarda nada de outros endereços (Supabase, YouTube): dados e login sempre online.
-const VERSION = 'v2'
+const VERSION = 'v3'
+const SHELL = '369-shell-' + VERSION
 const STATIC = '369-static-' + VERSION
 const PRECACHE = ['/offline.html', '/brand.css', '/assets/pwa/icon-192.png', '/assets/brand/logo-primary.png']
 
@@ -12,7 +15,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(key => key.startsWith('369-') && key !== STATIC).map(key => caches.delete(key))))
+    .then(keys => Promise.all(keys.filter(key => key.startsWith('369-') && key !== STATIC && key !== SHELL).map(key => caches.delete(key))))
     .then(() => self.clients.claim()))
 })
 
@@ -23,7 +26,24 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return
 
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => caches.match('/offline.html')))
+    const isApp = url.pathname === '/acesso' || url.pathname === '/acesso.html' || url.pathname === '/acesso/'
+    if (!isApp) { event.respondWith(fetch(request).catch(() => caches.match('/offline.html'))); return }
+    const network = fetch(request).then(response => {
+      if (response.ok && response.type === 'basic') { const copy = response.clone(); caches.open(SHELL).then(cache => cache.put('/acesso', copy)) }
+      return response
+    })
+    event.waitUntil(network.catch(() => {}))
+    const slow = new Promise(resolve => setTimeout(resolve, 3000)).then(() => caches.match('/acesso')).then(hit => hit || network)
+    event.respondWith(Promise.race([network, slow]).catch(() => caches.match('/acesso').then(hit => hit || caches.match('/offline.html'))))
+    return
+  }
+  if (url.pathname === '/brand.css') {
+    const network = fetch(request).then(response => {
+      if (response.ok) { const copy = response.clone(); caches.open(STATIC).then(cache => cache.put(request, copy)) }
+      return response
+    })
+    event.waitUntil(network.catch(() => {}))
+    event.respondWith(caches.match(request).then(hit => hit || network))
     return
   }
   if (url.pathname.startsWith('/access-assets/') || url.pathname.startsWith('/assets/')) {
