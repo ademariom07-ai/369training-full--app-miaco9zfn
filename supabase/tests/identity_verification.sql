@@ -11,6 +11,7 @@ begin
     update public.profiles set role = 'profissional', approved = true where id = pro;
     insert into public.student_professional_links(student_id, professional_id, state) values (a2, pro, 'pending');
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     -- Aluna 1: CPF novo → verificado na hora; só os 2 últimos dígitos aparecem.
     perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role','authenticated','is_anonymous',false)::text, true);
     begin perform public.set_my_cpf('529.982.247-24', false); raise exception 'bad cpf';

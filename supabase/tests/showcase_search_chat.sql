@@ -14,6 +14,7 @@ begin
     insert into public.student_professional_links(student_id, professional_id, state, accepted_at) values (st, pa, 'active', now());
 
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     -- Vitrine: só profissional aprovado salva; dados validados.
     perform set_config('request.jwt.claims', json_build_object('sub', pa, 'role','authenticated','is_anonymous',false)::text, true);
     perform public.set_my_location('SP','São Paulo','Pinheiros', null, null);
@@ -81,6 +82,7 @@ begin
     reset role;
     update public.student_professional_links set state='revoked', revoked_at=now() where student_id = st;
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     perform set_config('request.jwt.claims', json_build_object('sub', st, 'role','authenticated','is_anonymous',false)::text, true);
     begin perform public.send_chat_message(th, 'Oi?'); raise exception 'sent after revoke';
     exception when insufficient_privilege then checks := checks + 1; end;

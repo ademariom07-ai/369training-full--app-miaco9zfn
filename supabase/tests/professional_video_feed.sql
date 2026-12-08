@@ -28,6 +28,7 @@ begin
       raise exception 'invalid youtube link accepted'; end if; checks := checks + 1;
 
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     -- Aluno e profissional pendente não enviam vídeos.
     perform set_config('request.jwt.claims', json_build_object('sub', st, 'role', 'authenticated', 'is_anonymous', false)::text, true);
     begin perform public.submit_feed_video('https://youtu.be/dQw4w9WgXcQ', 'Aquecimento', null); raise exception 'student submitted';
@@ -106,6 +107,7 @@ begin
     reset role;
     update public.profiles set approved = false where id = pb;
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     perform set_config('request.jwt.claims', json_build_object('sub', st, 'role', 'authenticated', 'is_anonymous', false)::text, true);
     select count(*) into n from public.student_video_feed(null, null, 1); if n <> 1 then raise exception 'removed or unapproved still in feed: %', n; end if; checks := checks + 1;
 

@@ -6,6 +6,7 @@ import {CPF_DUPLICATE,adminListCpfReviews,adminListPartnerVerifications,adminRev
  uploadVerificationFile,verificationImageUrl,type Verification} from '@/lib/supabase/verification'
 import {specialtyLabels} from '@/lib/supabase/adminUsers'
 import {AdminRegistrations} from '@/components/Registrations'
+import {AdminDataRequests} from '@/components/DataRequests'
 
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
@@ -142,6 +143,7 @@ export default function AdminVerifications({owner}:{owner:string}){
     <div className="flex flex-wrap gap-2"><Button type="button" onClick={()=>void run(()=>adminReviewPartner(p.user_id,true,reason[p.user_id]??''),p.is_change?`Troca de fotos de ${p.display_name} aprovada.`:`${p.display_name} verificado. Agora só o parceiro vê as fotos.`)}>Aprovar</Button>
      <Button type="button" variant="outline" onClick={()=>void run(()=>adminReviewPartner(p.user_id,false,reason[p.user_id]??''),p.is_change?'Troca recusada. O parceiro continua com as fotos anteriores.':'Verificação recusada. O parceiro vê o motivo e pode enviar de novo.')}>Recusar</Button></div>
    </article>})}
+  <AdminDataRequests/>
   <AdminRegistrations/>
   <h3 className="text-lg font-extrabold">CPFs repetidos em análise</h3>
   {!cpfs?<p role="status">Carregando…</p>:!cpfs.length?<p className={card}>Nenhum CPF aguardando análise.</p>:cpfs.map(c=><article key={c.user_id} className={card+' space-y-2'}>

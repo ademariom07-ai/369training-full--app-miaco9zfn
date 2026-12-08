@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import type {Database} from './database.types'
 import {getSupabaseClient} from './client'
 import {verifiedIdentity,assertSessionUnchanged} from './profiles'
+import {NEEDS_APPROVAL,sendForApproval} from './dataChanges'
 
 // Verificação em duas etapas (migração 20261202120000): CPF (todos) e fotos do parceiro (para atender).
 type Client=SupabaseClient<Database>
@@ -9,7 +10,7 @@ export const BUCKET='verificacao'
 export type Verification={cpf_status:'verificado'|'em_analise'|'recusado'|null,cpf_masked:string|null,cpf_reason:string|null,partner_status:'em_analise'|'verificado'|'recusado'|null,partner_reason:string|null,partner_required:boolean,doc_sent:boolean,selfie_sent:boolean,credential_sent:boolean,
  doc_path:string|null,selfie_path:string|null,credential_path:string|null,change_pending:boolean,pending_doc_path:string|null,pending_selfie_path:string|null,pending_credential_path:string|null,change_reason:string|null}
 export const CPF_DUPLICATE='Este CPF já está cadastrado em outra conta. Se ele é seu, você pode pedir a análise da equipe 369.'
-const known=['CPF inválido. Confira os números.',CPF_DUPLICATE,'Seu CPF já foi confirmado. Para corrigir, fale com a equipe 369.','A verificação é para parceiros já aprovados na primeira etapa.','Primeiro confirme seu CPF em "Meu perfil".',
+const known=[NEEDS_APPROVAL,'CPF inválido. Confira os números.',CPF_DUPLICATE,'Seu CPF já foi confirmado. Para corrigir, fale com a equipe 369.','A verificação é para parceiros já aprovados na primeira etapa.','Primeiro confirme seu CPF em "Meu perfil".',
  'Envie as três fotos.','Sua verificação já foi aprovada.','Escolha ao menos uma foto para trocar.','Informe o motivo (3 a 300 caracteres).','Análise indisponível.']
 const fail=(error:{message?:string}|null,fallback:string)=>Error(error?.message&&known.includes(error.message)?error.message:fallback)
 async function call<T>(client:Client,task:()=>PromiseLike<{data:T|null,error:{message?:string}|null}>,fallback:string,allowNull=false):Promise<T>{
@@ -36,7 +37,8 @@ export async function myVerification(client:Client=getSupabaseClient()):Promise<
 }
 export async function setMyCpf(cpf:string,requestReview:boolean,client:Client=getSupabaseClient()){
  if(!cpfValid(cpf))throw Error('CPF inválido. Confira os números.')
- return await call(client,()=>client.rpc('set_my_cpf',{p_cpf:cpf.replace(/\D/g,''),p_request_review:requestReview}),'Não foi possível salvar o CPF.') as 'verificado'|'em_analise'
+ try{return await call(client,()=>client.rpc('set_my_cpf',{p_cpf:cpf.replace(/\D/g,''),p_request_review:requestReview}),'Não foi possível salvar o CPF.') as 'verificado'|'em_analise'}
+ catch(err){if(err instanceof Error&&err.message===NEEDS_APPROVAL)await sendForApproval('cpf',{cpf:cpf.replace(/\D/g,''),review:requestReview},client);throw err}
 }
 const types:Record<string,string>={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf'}
 export async function uploadVerificationFile(owner:string,file:File,client:Client=getSupabaseClient()){

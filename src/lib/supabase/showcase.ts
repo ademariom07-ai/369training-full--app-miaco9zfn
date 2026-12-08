@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import type {Database} from './database.types'
 import {getSupabaseClient} from './client'
 import {verifiedIdentity,assertSessionUnchanged} from './profiles'
+import {needsApproval,sendForApproval} from './dataChanges'
 import {roundCoordinates,type Coordinates} from './videoFeed'
 
 // Vitrine do profissional e busca por modalidade/região (migração 20261119120000).
@@ -41,6 +42,7 @@ export async function saveMyShowcase(input:Showcase,client:Client=getSupabaseCli
  const actor=await verifiedIdentity(client)
  const result=await client.rpc('save_my_showcase',{p_headline:headline,p_bio:input.bio.trim()||null,p_education:input.education.trim()||null,p_experience:input.experience.trim()||null,p_modalities:mods,p_modes:modes}).single()
  await assertSessionUnchanged(client,actor)
+ if(needsApproval(result.error))await sendForApproval('vitrine',{headline,bio:input.bio.trim(),education:input.education.trim(),experience:input.experience.trim(),modalities:mods,modes},client)
  if(result.error||!result.data||result.data.user_id!==actor.id)throw Error('Não foi possível salvar sua vitrine.')
 }
 

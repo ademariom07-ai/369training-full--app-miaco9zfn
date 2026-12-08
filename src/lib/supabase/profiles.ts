@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { needsApproval, sendForApproval } from './dataChanges'
 import type { Database } from './database.types'
 import { getSupabaseClient } from './client.ts'
 
@@ -63,6 +64,7 @@ export async function renameOwnProfile(displayName: string, client: Client = get
   const display_name = name(displayName), actor = await verifiedIdentity(client)
   const result = await client.from('profiles').update({ display_name }).eq('id', actor.id).select(fields).single()
   await assertSessionUnchanged(client, actor)
+  if (needsApproval(result.error)) await sendForApproval('nome', { name: display_name }, client)
   if (result.error || !result.data || result.data.id !== actor.id) throw new Error('Não foi possível atualizar o perfil.')
   return result.data
 }

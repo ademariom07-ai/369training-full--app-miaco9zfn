@@ -21,6 +21,7 @@ begin
       raise exception 'foreign link accepted'; end if; checks := checks + 1;
 
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     -- Admin publica direto, com registro de quem publicou.
     perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role', 'authenticated', 'is_anonymous', false)::text, true);
     select id, status into v, t from public.submit_feed_video('youtu.be/aaaaaaaaaaa', 'Boas-vindas da equipe', null);

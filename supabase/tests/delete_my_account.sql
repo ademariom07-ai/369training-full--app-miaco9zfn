@@ -20,27 +20,31 @@ begin
     perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
     begin perform public.delete_my_account(tag || 'adm@teste.invalid', null); raise exception 'admin self delete';
     exception when insufficient_privilege then checks := checks + 1; end;
-    -- Aluna sem histórico: apagada.
+    -- Aluna sem histórico: o pedido vai para o admin; ao confirmar, é apagada.
     perform set_config('request.jwt.claims', json_build_object('sub', a2, 'role','authenticated','is_anonymous',false)::text, true);
     r := public.delete_my_account(upper(tag || 'a2@teste.invalid'), 'Não uso mais');
-    if r <> 'excluida' then raise exception 'outcome %', r; end if; checks := checks + 1;
+    if r <> 'pedido' then raise exception 'outcome %', r; end if; checks := checks + 1;
+    if not exists (select 1 from public.profiles where id = a2) then raise exception 'deleted without admin'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    r := public.admin_decide_data_request((select id from public.admin_list_data_requests() where user_id = a2), true, 'Pedido conferido');
+    if r <> 'excluida' then raise exception 'outcome2 %', r; end if;
+    -- Aluna com plano antigo: pedido confirmado → anonimizada.
+    perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role','authenticated','is_anonymous',false)::text, true);
+    perform public.request_data_change('excluir_conta', jsonb_build_object('confirm', tag || 'a1@teste.invalid'));
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    r := public.admin_decide_data_request((select id from public.admin_list_data_requests() where user_id = a1), true, 'Pedido conferido');
+    if r not in ('anonimizada','anonimizada_sem_bloqueio') then raise exception 'outcome3 %', r; end if; checks := checks + 1;
     reset role;
     if exists (select 1 from public.profiles where id = a2) then raise exception 'kept'; end if; checks := checks + 1;
-    -- Aluna com plano antigo: anonimizada.
-    set local role authenticated;
-    perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role','authenticated','is_anonymous',false)::text, true);
-    r := public.delete_my_account(tag || 'a1@teste.invalid', null);
-    if r not in ('anonimizada','anonimizada_sem_bloqueio') then raise exception 'outcome2 %', r; end if; checks := checks + 1;
-    reset role;
     if (select display_name from public.profiles where id = a1) <> 'Conta excluída' then raise exception 'not anonymized'; end if; checks := checks + 1;
-    if (select count(*) from public.admin_actions where target_id in (a1, a2) and action in ('autoexclusao','autoexclusao_anonimizada')) <> 2 then raise exception 'audit'; end if; checks := checks + 1;
+    if (select count(*) from public.admin_actions where target_id in (a1, a2) and action in ('excluir_conta','anonimizar_conta')) <> 2 then raise exception 'audit'; end if; checks := checks + 1;
     -- Exclusão pelo admin continua funcionando com a função compartilhada.
     set local role authenticated;
     perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
     if public.admin_delete_account(pro, tag || 'pro@teste.invalid', 'Teste admin') not in ('excluida','anonimizada','anonimizada_sem_bloqueio') then raise exception 'admin delete'; end if; checks := checks + 1;
     reset role;
-    if checks <> 8 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '8 self-delete checks passed; rolling back fixtures';
+    if checks <> 9 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '9 self-delete checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

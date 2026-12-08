@@ -792,6 +792,11 @@ export type Database = {
       admin_review_partner: { Args: { p_user: string; p_approve: boolean; p_reason: string }; Returns: string[] }
       save_my_registration: { Args: { p_id: string | null; p_kind: string; p_number: string | null; p_uf: string | null; p_entity: string | null; p_modality: string | null; p_graduation: string | null }; Returns: string }
       admin_user_registrations: { Args: { p_users: string[] }; Returns: { user_id: string; id: string; kind: string; label: string; status: string; reviewed_at: string | null }[] }
+      request_data_change: { Args: { p_field: string; p_payload: Record<string, unknown> }; Returns: string }
+      cancel_my_data_request: { Args: { p_id: string }; Returns: undefined }
+      my_data_requests: { Args: Record<string, never>; Returns: { id: string; field: string; summary: string | null; status: string; review_reason: string | null; created_at: string; reviewed_at: string | null }[] }
+      admin_list_data_requests: { Args: Record<string, never>; Returns: { id: string; user_id: string; display_name: string; email: string | null; role: string; field: string; previous: string | null; summary: string; details: Record<string, unknown> | null; created_at: string }[] }
+      admin_decide_data_request: { Args: { p_id: string; p_approve: boolean; p_reason: string }; Returns: string }
       delete_my_registration: { Args: { p_id: string }; Returns: undefined }
       my_registrations: { Args: Record<string, never>; Returns: { id: string; kind: string; number: string | null; uf: string | null; entity: string | null; modality: string | null; graduation: string | null; status: string; review_reason: string | null; submitted_at: string; reviewed_at: string | null }[] }
       admin_list_registrations: { Args: Record<string, never>; Returns: { id: string; user_id: string; display_name: string; email: string | null; specialty: string | null; application_credential: string | null; kind: string; number: string | null; uf: string | null; entity: string | null; modality: string | null; graduation: string | null; submitted_at: string; was_approved: boolean; action?: string }[] }

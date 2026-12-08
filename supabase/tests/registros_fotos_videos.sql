@@ -8,6 +8,7 @@ begin
     update public.profiles set role = 'admin' where id = adm;
     update public.profiles set role = 'profissional', approved = true where id in (pro, pro2);
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     -- Registros
     perform set_config('request.jwt.claims', json_build_object('sub', al, 'role','authenticated','is_anonymous',false)::text, true);
     begin perform public.save_my_registration(null, 'cref', '123456-G', 'SP', null, null, null); raise exception 'student saved registration';
@@ -94,6 +95,7 @@ begin
     insert into public.professional_applications(applicant_id, applicant_name, specialty, credential, status, reviewed_at, review_reason)
      values (pro, 'Paula', 'educacao_fisica', 'CREF antigo 111111-G/SP', 'approved', now(), 'ok');
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
     r1 := public.save_my_registration(null, 'cref', '456456g/sp', null, null, null, null);
     if (select number || '/' || uf from public.my_registrations() where id = r1) <> '456456G/SP' then raise exception 'normalize'; end if; checks := checks + 1;
@@ -121,6 +123,7 @@ begin
     insert into public.professional_applications(applicant_id, applicant_name, specialty, credential, status, reviewed_at, review_reason)
      values (pro, 'Paula', 'educacao_fisica', 'CREF antigo 222222-G/SP', 'approved', now(), 'ok');
     set local role authenticated;
+    perform set_config('wellness.applying', 'on', true); -- alterações de parceiro tratadas como já aprovadas (SQL 68)
     perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
     r1 := public.save_my_registration(null, 'cref', '777777-G', 'SP', null, null, null);
     perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
@@ -137,6 +140,42 @@ begin
     if (select credential from public.professional_applications where applicant_id = pro) not like 'Excluído pelo parceiro%' then raise exception 'credential kept'; end if; checks := checks + 1;
     if checks <> 5 then raise exception 'unexpected check count %', checks; end if;
     raise sqlstate 'W3690' using message = '5 deletion checks passed; rolling back fixtures';
+  exception when sqlstate 'W3690' then null;
+  end;
+end $test$;
+
+-- SQL 68: parceiro altera dados → pedido conferido na hora; vale o dado antigo até o admin aprovar. Aluno altera direto.
+do $test$
+declare adm uuid := gen_random_uuid(); pro uuid := gen_random_uuid(); al uuid := gen_random_uuid(); rid uuid; checks integer := 0;
+begin
+  begin
+    insert into auth.users(id, raw_user_meta_data) values (adm,'{"full_name":"Admin"}'),(pro,'{"full_name":"Paula Souza"}'),(al,'{"full_name":"Ana Lima"}');
+    update public.profiles set role = 'admin' where id = adm;
+    update public.profiles set role = 'profissional', approved = true where id = pro;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', json_build_object('sub', al, 'role','authenticated','is_anonymous',false)::text, true);
+    perform public.set_my_location('SP', 'Campinas', null, null, null); checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    begin perform public.set_my_location('SP', 'Louveira', null, null, null); raise exception 'partner changed directly';
+    exception when insufficient_privilege then checks := checks + 1; end;
+    begin update public.profiles set display_name = 'Outra Pessoa' where id = pro; raise exception 'partner renamed directly';
+    exception when insufficient_privilege then checks := checks + 1; end;
+    begin perform public.request_data_change('regiao', '{"uf":"XX","city":"Louveira"}'); raise exception 'invalid accepted';
+    exception when invalid_parameter_value then checks := checks + 1; end;
+    rid := public.request_data_change('regiao', '{"uf":"SP","city":"Louveira","neighborhood":"Centro"}');
+    perform public.request_data_change('nome', '{"name":"Paula Souza Lima"}');
+    if exists (select 1 from public.account_locations where user_id = pro) then raise exception 'applied before approval'; end if; checks := checks + 1;
+    if (select count(*) from public.my_data_requests() where status = 'pendente') <> 2 then raise exception 'my requests'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role','authenticated','is_anonymous',false)::text, true);
+    if (public.menu_badges()->>'verificacoes')::int < 2 then raise exception 'badge'; end if; checks := checks + 1;
+    if public.admin_decide_data_request(rid, true, 'Conferido') <> 'aprovado' then raise exception 'approve'; end if;
+    perform public.admin_decide_data_request((select id from public.admin_list_data_requests() where user_id = pro and field = 'nome'), false, 'Nome não confere');
+    if auth.uid() <> adm then raise exception 'claims not restored'; end if; checks := checks + 1;
+    reset role;
+    if (select city from public.account_locations where user_id = pro) <> 'Louveira' then raise exception 'not applied'; end if; checks := checks + 1;
+    if (select display_name from public.profiles where id = pro) <> 'Paula Souza' then raise exception 'rejected applied'; end if; checks := checks + 1;
+    if checks <> 10 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '10 data change checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

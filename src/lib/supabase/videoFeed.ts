@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import type {Database} from './database.types'
 import {getSupabaseClient} from './client'
 import {verifiedIdentity,assertSessionUnchanged} from './profiles'
+import {needsApproval,sendForApproval} from './dataChanges'
 
 // Feed de vídeos dos profissionais (migração 20261116120000). O servidor decide quem envia,
 // quem aprova e o que o aluno vê; aqui só se valida a entrada e a forma da resposta.
@@ -56,6 +57,7 @@ export async function saveMyLocation(input:{uf:string,city:string,neighborhood:s
  if(input.coords&&!inBrazil(input.coords))fail('Localização fora do Brasil.')
  const coords=input.coords?roundCoordinates(input.coords):null
  const {actor,result}=await run(client,async()=>await client.rpc('set_my_location',{p_uf:uf,p_city:city,p_neighborhood:neighborhood||null,p_lat:coords?.lat??null,p_lng:coords?.lng??null}).single())
+ if(needsApproval(result.error))await sendForApproval('regiao',{uf,city,neighborhood:neighborhood||null,lat:coords?.lat??null,lng:coords?.lng??null},client)
  if(result.error||!result.data||result.data.user_id!==actor.id)fail('Não foi possível salvar sua região.')
  const row=result.data!
  return{uf:row.uf,city:row.city,neighborhood:row.neighborhood,lat:row.lat===null?null:Number(row.lat),lng:row.lng===null?null:Number(row.lng)}

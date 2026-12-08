@@ -73,7 +73,8 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
   if(disposed||busy)throw Error('Aguarde a operação atual.')
   busy=true;++epoch;cancelScheduled();cleared('checking')
   try{await task();if(!disposed)await refresh()}
-  catch(err){const safe=err instanceof Error&&['Confira o e-mail, a senha e a confirmação do endereço antes de entrar.','Confirme seu e-mail antes de entrar.','Muitas tentativas. Aguarde alguns minutos e tente novamente.',WEAK].includes(err.message)?err.message:'Não foi possível concluir a operação.';if(!disposed)cleared(recovery?'password_recovery':'error',safe);throw Error(safe)}
+  catch(err){if(err instanceof Error&&err.name==='PendingApproval'){if(!disposed)await refresh().catch(()=>{});throw err}
+   const safe=err instanceof Error&&['Confira o e-mail, a senha e a confirmação do endereço antes de entrar.','Confirme seu e-mail antes de entrar.','Muitas tentativas. Aguarde alguns minutos e tente novamente.',WEAK].includes(err.message)?err.message:'Não foi possível concluir a operação.';if(!disposed)cleared(recovery?'password_recovery':'error',safe);throw Error(safe)}
   finally{busy=false;if(!disposed)changed({...state,busy:false})}
  }
  async function login(email:string,password:string){

@@ -27,3 +27,12 @@ describe('vídeo em arquivo',()=>{
   expect(videoFileProblem({name:'longo.mp4',type:'video/mp4',size:51*1024*1024})).toMatch(/até 50 MB/)
  })
 })
+import {needsApproval,PendingApproval,PENDING_MESSAGE} from './dataChanges'
+describe('alterações com aprovação (SQL 68)',()=>{
+ it('reconhece o bloqueio do servidor e avisa que virou pedido',()=>{
+  expect(needsApproval({message:'ALTERACAO_PRECISA_APROVACAO'})).toBe(true)
+  expect(needsApproval({message:'Celular inválido.'})).toBe(false)
+  expect(needsApproval(null)).toBe(false)
+  const e=new PendingApproval();expect(e.name).toBe('PendingApproval');expect(e.message).toBe(PENDING_MESSAGE)
+ })
+})

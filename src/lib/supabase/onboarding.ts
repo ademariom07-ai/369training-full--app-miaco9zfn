@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import type {Database} from './database.types'
 import {getSupabaseClient} from './client'
 import {verifiedIdentity,assertSessionUnchanged} from './profiles'
+import {needsApproval,sendForApproval} from './dataChanges'
 import {normalizeBrazilPhone} from './phone'
 
 // Caminho inicial (focus group, fase 1): objetivo principal e celular da própria conta.
@@ -41,6 +42,7 @@ export async function saveMyPhone(raw:string,client:Client=getSupabaseClient()):
  if(!phone)throw Error('Digite um celular válido com DDD, por exemplo (11) 98765-4321.')
  const actor=await verifiedIdentity(client),result=await client.rpc('set_my_phone',{p_phone:phone}).single()
  await assertSessionUnchanged(client,actor)
+ if(needsApproval(result.error))await sendForApproval('celular',{phone},client)
  if(result.error||!result.data||result.data.phone!==phone)throw Error('Não foi possível salvar seu celular.')
  return phone
 }
