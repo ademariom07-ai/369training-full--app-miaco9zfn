@@ -37,3 +37,12 @@ Hoje no 369: não há testes nem cálculo de VO2/VAM/zonas. O app tem só a marc
 
 Hoje no 369 (WorkoutRunner): já tem treino de hoje, iniciar, vídeo, repetições e carga por série, descanso com voz, sugestão de carga, esforço (0-10) e dor no fim do treino, observação do treino.
 Faltam: esforço por exercício; observação por exercício/série; gravar cada série (hoje salva só o resumo: nº de séries, últimas reps, maior carga); salvar parcial durante o treino (hoje grava só ao concluir); cálculos (volume total = séries × reps × carga, recordes) para aluno e profissional.
+
+## Áudio 5: ranking de exercícios por músculo (pode ir no Radar 369)
+- 17 músculos (peitoral, costas, tríceps, quadríceps, glúteo...), cada um com ranking: posição e nota 0-100.
+- Toca no exercício: ficha técnica com posição, "o ajuste que faz diferença" e "o erro a evitar".
+- ~150 fichas; quando existe, o estudo por trás da nota. "Saiba mais" abre o ranking completo.
+- Proprietário: este pode ir dentro do Radar 369.
+
+Hoje no 369: Radar 369 (estudos e notas para parceiros, com nível de evidência); biblioteca de exercícios (exercise_library: nome, músculos, instruções, dicas por fase, vídeo, nível, equipamento). Não há ranking, nota nem vínculo exercício ↔ estudo.
+Cuidado: notas e textos precisam ser nossos (não copiar o ranking do outro app), com fonte citada e revisão de um profissional de educação física antes de publicar.
