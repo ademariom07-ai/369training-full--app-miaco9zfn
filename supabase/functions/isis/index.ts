@@ -138,7 +138,7 @@ Em "reply": diga em 1 a 4 frases o que fez e por quê (cite o relatório ou o Ra
 
 type Msg = { role: 'user' | 'assistant'; content: string }
 type Plan = { plan_id: string; student_id: string; kind: string; status: string; title: string; notes: string | null; structure: { days?: { key: string; name: string; items: Record<string, unknown>[] }[]; meals?: { name: string; time?: string | null; items: Record<string, unknown>[] }[] }; mine: boolean; updated_at: string }
-type Session = { student_id: string; day_name: string | null; day_key: string; done_on: string; effort: number | null; pain: number; note: string | null; entries: { name: string; done: boolean; sets: number | null; reps: string; load: string }[] }
+type Session = { student_id: string; day_name: string | null; day_key: string; done_on: string; effort: number | null; pain: number; note: string | null; entries: { name: string; done: boolean; sets: number | null; reps: string; load: string; log?: { reps: string; load: string }[]; effort?: number | null; note?: string }[] }
 
 const mealText = (p: Plan, full: boolean) => (p.structure.meals || []).map((m) =>
   `  ${m.time ? m.time + ' ' : ''}${m.name}: ` + m.items.map((i) => `${i.food}${i.qty ? ` (${i.qty})` : ''}${full && i.subs ? ` [troca: ${clip(i.subs, 60)}]` : ''}`).join('; ')).join('\n')
@@ -149,10 +149,13 @@ const planText = (p: Plan, full: boolean) => p.kind === 'dieta' ? mealText(p, fu
 const painText = ['sem dor', 'DOR LEVE', 'DOR FORTE']
 const sessionText = (s: Session) => {
   const skipped = s.entries.filter((e) => !e.done).map((e) => e.name)
-  const loads = s.entries.filter((e) => e.done && e.load).map((e) => `${e.name} ${e.load}`).slice(0, 6)
+  // SQL 69: série a série, esforço e observação de cada exercício (registros antigos só têm a carga).
+  const loads = s.entries.filter((e) => e.done && (e.load || e.log?.length || e.effort || e.note)).slice(0, 6).map((e) =>
+    `${e.name} ${Array.isArray(e.log) && e.log.length ? e.log.slice(0, 8).map((l) => `${l.reps || '?'}${l.load ? '×' + l.load : ''}`).join('/') : e.load}` +
+    (e.effort ? ` (esforço ${e.effort}/10)` : '') + (e.note ? ` [obs.: "${clip(e.note, 100)}"]` : ''))
   return `  ${s.done_on} ${s.day_name || s.day_key}: esforço ${s.effort ?? '?'}/10, ${painText[s.pain] || 'sem dor'}` +
     (s.note ? `, recado: "${clip(s.note, 200)}"` : '') + (skipped.length ? `; não fez: ${skipped.join(', ')}` : '; fez tudo') +
-    (loads.length ? `; cargas: ${loads.join(', ')}` : '')
+    (loads.length ? `; séries (repetições×carga): ${loads.join('; ')}` : '')
 }
 
 // Evolução dos últimos 60 dias (frequência, esforço, dor, cargas e exercícios pulados), em texto curto para a IA.

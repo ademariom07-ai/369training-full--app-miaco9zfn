@@ -113,3 +113,17 @@ describe('executar treino',()=>{
   expect(suggestLoad([s('2026-11-05','8 kg',3)],'Supino').nextKg).toBe(9)
  })
 })
+
+import {bestMarks,entryVolume,newRecords} from '@/lib/evolution'
+it('volume e recordes usam cada série quando existe (SQL 69) e o resumo nos registros antigos',()=>{
+ const old={name:'Supino',done:true,sets:3,reps:'10',load:'20 kg'}
+ const full={name:'Supino',done:true,sets:2,reps:'8',load:'24 kg',log:[{reps:'10',load:'20 kg'},{reps:'8',load:'24 kg'}]}
+ expect(entryVolume(old)).toBe(600);expect(entryVolume(full)).toBe(392)
+ expect(entryVolume({name:'Prancha',done:true,sets:3,reps:'30s',load:''})).toBe(0)
+ const ses=(date:string,e:typeof old&{log?:{reps:string,load:string}[]})=>({session_id:date,plan_id:'p',plan_title:'T',student_id:'a',student_name:'A',day_key:'seg' as const,day_name:'A',done_on:date,effort:6,pain:0 as const,note:null,updated_at:'',entries:[e]})
+ const hist=[ses('2026-11-02',old),ses('2026-11-09',full)]
+ expect(newRecords([hist[0]],[full])).toEqual([{name:'Supino',kind:'carga',value:24,before:20}])
+ expect(newRecords([],[full])).toEqual([]) // primeira vez não é recorde
+ expect(bestMarks(hist)[0]).toMatchObject({name:'Supino',kg:24,kgDate:'2026-11-09',volume:600,volDate:'2026-11-02'})
+ expect(weeklySeries(hist).map(w=>w.volume)).toEqual([600,392])
+})

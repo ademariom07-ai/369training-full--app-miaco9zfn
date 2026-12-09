@@ -88,7 +88,9 @@ export async function routineProgress(plan:string,client:Client=getSupabaseClien
 }
 
 // ----- Registro do treino feito pelo aluno (migração 20261122120000) -----
-export type SessionEntry={name:string,done:boolean,sets:number|null,reps:string,load:string}
+// log: cada série feita (SQL 69); effort e note: esforço (1 a 10) e observação do aluno naquele exercício.
+export type SetLog={reps:string,load:string}
+export type SessionEntry={name:string,done:boolean,sets:number|null,reps:string,load:string,log?:SetLog[],effort?:number|null,note?:string}
 export type Session={session_id:string,plan_id:string,plan_title:string,student_id:string,student_name:string,day_key:DayKey,day_name:string,done_on:string,effort:number|null,pain:0|1|2,note:string|null,entries:SessionEntry[],updated_at:string}
 export const painLabels=['Sem dor','Dor leve','Dor forte'] as const
 export const effortLabel=(n:number)=>n<=3?'Leve':n<=6?'Moderado':n<=8?'Pesado':'Máximo'
@@ -102,7 +104,11 @@ export async function saveRoutineSession(input:{plan:string,day:DayKey,date:stri
  const note=input.note.trim();if(note.length>500)throw Error('Recado longo demais (até 500 caracteres).')
  const entries=input.entries.map(e=>{const sets=e.sets===null||Number.isNaN(e.sets)?null:Math.trunc(Number(e.sets))
   if(sets!==null&&(sets<0||sets>10))throw Error(`Séries de "${e.name}" devem ficar entre 0 e 10.`)
-  return{name:s(e.name,80),done:!!e.done,sets,reps:s(e.reps,20),load:s(e.load,40)}}).filter(e=>e.name)
+  const out:SessionEntry={name:s(e.name,80),done:!!e.done,sets,reps:s(e.reps,20),load:s(e.load,40)}
+  if(e.log?.length){if(e.log.length>30)throw Error(`Séries demais em "${e.name}" (até 30).`);out.log=e.log.map(l=>({reps:s(l.reps,20),load:s(l.load,40)}))}
+  if(e.effort!==undefined&&e.effort!==null){if(!Number.isInteger(e.effort)||e.effort<1||e.effort>10)throw Error('O esforço vai de 1 a 10.');out.effort=e.effort}
+  const exNote=s(e.note??'',200);if(exNote)out.note=exNote
+  return out}).filter(e=>e.name)
  if(!entries.length||entries.length>15)throw Error('Registro inválido.')
  const id=await call(client,()=>client.rpc('save_routine_session',{p_plan:input.plan,p_day:input.day,p_date:input.date,p_effort:input.effort,p_pain:input.pain,p_note:note||null,p_entries:entries as unknown as Json}),'Não foi possível salvar o registro.')
  if(typeof id!=='string'||!uuid.test(id))throw Error('Não foi possível salvar o registro.')
@@ -114,7 +120,17 @@ export async function listRoutineSessions(student:string|null,client:Client=getS
  const rows=await call(client,()=>client.rpc('list_routine_sessions',{p_student:student}),'Não foi possível carregar os registros.')
  if(!Array.isArray(rows)||rows.length>120)throw Error('Registros indisponíveis.')
  return rows.filter(r=>r&&uuid.test(r.session_id)&&dayKeys.includes(r.day_key as DayKey)&&Array.isArray(r.entries)).map(r=>({...r,day_key:r.day_key as DayKey,day_name:r.day_name??'',pain:([0,1,2].includes(r.pain)?r.pain:0) as 0|1|2,
-  entries:(r.entries as unknown as SessionEntry[]).filter(e=>e&&typeof e.name==='string').map(e=>({name:e.name,done:e.done===true,sets:typeof e.sets==='number'?e.sets:null,reps:typeof e.reps==='string'?e.reps:'',load:typeof e.load==='string'?e.load:''}))}))
+  entries:(r.entries as unknown as SessionEntry[]).filter(e=>e&&typeof e.name==='string').map(readEntry)}))
+}
+// Treino guiado em andamento guardado no aparelho (WorkoutRunner): chave e "tem algo de hoje para continuar?".
+export const workoutDraftKey=(plan:string,day:string)=>`369-treino-andamento:${plan}:${day}`
+export function hasWorkoutDraft(plan:string,day:string,today=todayInfo().iso){try{const raw=localStorage.getItem(workoutDraftKey(plan,day));if(!raw)return false;const v=JSON.parse(raw) as {date?:string,logs?:unknown[]};return v?.date===today&&Array.isArray(v.logs)&&v.logs.some(l=>Array.isArray(l)&&l.length>0)}catch{return false}}
+function readEntry(e:SessionEntry):SessionEntry{
+ const out:SessionEntry={name:e.name,done:e.done===true,sets:typeof e.sets==='number'?e.sets:null,reps:typeof e.reps==='string'?e.reps:'',load:typeof e.load==='string'?e.load:''}
+ if(Array.isArray(e.log))out.log=e.log.filter(l=>l&&typeof l==='object').slice(0,30).map(l=>({reps:typeof l.reps==='string'?l.reps:'',load:typeof l.load==='string'?l.load:''}))
+ if(typeof e.effort==='number'&&e.effort>=1&&e.effort<=10)out.effort=e.effort
+ if(typeof e.note==='string'&&e.note)out.note=e.note
+ return out
 }
 // Resumo por aluno para o profissional: último treino, quantos nos últimos 7 dias, alerta de dor.
 export function summarizeSessions(rows:Session[],now=new Date()){

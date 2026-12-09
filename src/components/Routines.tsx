@@ -13,7 +13,7 @@ import {parseSpokenBlocks,parseSpokenExercises,spokenDistance,spokenDuration,spo
 import {itemSummary,modeKeys,modeOf,trainingModes,type ModeField,type TrainingMode} from '@/lib/trainingModes'
 import {resolveExercise,useExerciseLibrary} from '@/lib/supabase/exerciseLibrary'
 import {ProActivity,SessionCard,SessionForm,dateLabel,latestDateFor} from '@/components/WorkoutLog'
-import {archiveRoutine,dayKeys,dayLabels,dayShort,listRoutineSessions,listRoutines,logRoutineDay,saveRoutineSession,sessionEntriesFrom,publishRoutine,reviewRoutine,routineProgress,saveRoutine,todayInfo,
+import {hasWorkoutDraft,archiveRoutine,dayKeys,dayLabels,dayShort,listRoutineSessions,listRoutines,logRoutineDay,saveRoutineSession,sessionEntriesFrom,publishRoutine,reviewRoutine,routineProgress,saveRoutine,todayInfo,
  type DayKey,type Exercise,type Kind,type Meal,type Routine,type Session,type Source,type Structure,type TrainingDay} from '@/lib/supabase/routines'
 import type {ParticipantLink} from '@/lib/supabase/participantLinks'
 
@@ -74,8 +74,8 @@ export function StudentRoutines({owner,onAi,legacy}:{owner:string,onAi:()=>void,
   const recent=sessions.filter(s=>s.plan_id===active.plan_id&&s.day_key===day.key)[0]
   if(logging&&logging.day.key===day.key)return <SessionForm plan={active.plan_id} day={day} existing={logging.existing} onCancel={()=>setLogging(null)} onDone={()=>{setLogging(null);refresh()}}/>
   const quickDate=latestDateFor(day.key),quickDone=sessions.some(s=>s.plan_id===active.plan_id&&s.day_key===day.key&&s.done_on===quickDate)
-  return <div className="space-y-2">{recent&&<SessionCard session={recent}/>}
-   <Button type="button" className="w-full !py-6 text-lg sm:w-auto" onClick={()=>{setLogging(null);setRunning(day);try{window.scrollTo({top:0})}catch{/* sem rolagem */}}}>▶ Começar treino guiado</Button>
+  return <div className="space-y-2">{recent&&<SessionCard session={recent} history={sessions}/>}
+   <Button type="button" className="w-full !py-6 text-lg sm:w-auto" onClick={()=>{setLogging(null);setRunning(day);try{window.scrollTo({top:0})}catch{/* sem rolagem */}}}>{hasWorkoutDraft(active.plan_id,day.key)?'▶ Continuar treino de hoje':'▶ Começar treino guiado'}</Button>
    <div className="flex flex-wrap gap-2">{!quickDone&&<Button type="button" disabled={quickBusy} className="!bg-[#a5ce41] !text-[#33325a]" onClick={()=>void completeAll(day,quickDate)}>✓ Concluí todos os exercícios ({dateLabel(quickDate).toLowerCase()})</Button>}
     <Button type="button" variant={quickDone?'default':'outline'} onClick={()=>setLogging({day})}>{quickDone?'Registrar outro dia':'Registrar com detalhes'}</Button>
     {recent&&<Button type="button" variant="outline" onClick={()=>setLogging({day,existing:recent})}>Editar último registro</Button>}</div>
@@ -89,7 +89,7 @@ export function StudentRoutines({owner,onAi,legacy}:{owner:string,onAi:()=>void,
   {kind==='treino'&&active&&running?<Suspense fallback={<p role="status">Carregando…</p>}><WorkoutRunner plan={active.plan_id} day={running} sessions={sessions} onClose={()=>setRunning(null)} onSaved={()=>{setRunning(null);refresh()}}/></Suspense>
   :kind==='evolucao'?<Suspense fallback={<p role="status">Carregando…</p>}><Evolution student={null} owner={owner}/></Suspense>:loading?<p role="status">Carregando…</p>:active?<><div><h3 className="text-xl font-extrabold">{active.title}</h3><p className="text-sm text-[#626274]">{sourceLabel(active)}{active.source==='ia_aluno'&&' · não substitui a orientação de um profissional'}</p></div>
    <RoutineDisplay routine={active} logs={logs} canLog onToggle={(d,v)=>void toggle(d,v)} logSlot={active.kind==='treino'?logSlot:undefined}/>
-   {active.kind==='treino'&&sessions.length>1&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Meu histórico ({sessions.length})</summary><div className="mt-2 space-y-2">{sessions.slice(0,30).map(s=><SessionCard key={s.session_id} session={s}/>)}</div></details>}</>
+   {active.kind==='treino'&&sessions.length>1&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Meu histórico ({sessions.length})</summary><div className="mt-2 space-y-2">{sessions.slice(0,30).map(s=><SessionCard key={s.session_id} session={s} history={sessions}/>)}</div></details>}</>
   :<div className={card}><p className="font-semibold">{kind==='treino'?'Você ainda não tem um treino.':'Você ainda não tem uma dieta.'}</p>
    <p className="text-sm">{kind==='treino'?'Seu profissional monta o treino por aqui. Se ainda não tem um, encontre em "Encontrar profissionais" ou gere uma sugestão com a IA.':'A dieta é feita por um nutricionista. Encontre um em "Encontrar profissionais" › Nutrição.'}</p>
    {kind==='treino'&&<Button type="button" className="mt-3" onClick={onAi}><Sparkles aria-hidden="true" className="mr-2 h-4 w-4"/>Gerar treino com IA</Button>}</div>}

@@ -1,6 +1,7 @@
 import React,{Suspense,lazy,useEffect,useState} from 'react'
 const EvolutionCharts=lazy(()=>import('@/components/Evolution').then(m=>({default:m.EvolutionCharts})))
 import {AlertTriangle,CheckCircle2,XCircle} from 'lucide-react'
+import {effortWord,formatKg,newRecords,sessionVolume} from '@/lib/evolution'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {dayShort,deleteRoutineSession,effortLabel,listRoutineSessions,painLabels,recentDates,saveRoutineSession,sessionEntriesFrom,summarizeSessions,todayInfo,
@@ -21,7 +22,8 @@ export function SessionForm({plan,day,existing,onDone,onCancel}:{plan:string,day
  const [entries,setEntries]=useState<SessionEntry[]>(existing?.entries.length?existing.entries:sessionEntriesFrom(day))
  const [effort,setEffort]=useState<number>(existing?.effort??6),[pain,setPain]=useState<number>(existing?.pain??0),[note,setNote]=useState(existing?.note??'')
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
- const upd=(i:number,patch:Partial<SessionEntry>)=>setEntries(list=>list.map((e,j)=>j===i?{...e,...patch}:e))
+ // Mudou séries, repetições ou carga à mão: a lista série a série deixa de valer (fica o resumo editado).
+ const upd=(i:number,patch:Partial<SessionEntry>)=>setEntries(list=>list.map((e,j)=>{if(j!==i)return e;const next={...e,...patch};if('sets' in patch||'reps' in patch||'load' in patch)delete next.log;return next}))
  async function save(){setBusy(true);setError('');try{await saveRoutineSession({plan,day:day.key,date,effort,pain,note,entries});onDone()}catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
  async function remove(){if(!existing||!window.confirm('Apagar este registro?'))return;setBusy(true);try{await deleteRoutineSession(existing.session_id);onDone()}catch(err){setError(errorText(err,'Não foi possível apagar.'))}finally{setBusy(false)}}
  return <form className={card+' space-y-4 border-[#a5ce41]'} onSubmit={e=>{e.preventDefault();void save()}}>
@@ -48,17 +50,21 @@ export function SessionForm({plan,day,existing,onDone,onCancel}:{plan:string,day
 }
 
 // Mostra um treino registrado (aluno e profissional).
-export function SessionCard({session,showStudent=false}:{session:Session,showStudent?:boolean}){
- const done=session.entries.filter(e=>e.done).length
+export function SessionCard({session,showStudent=false,history}:{session:Session,showStudent?:boolean,history?:Session[]}){
+ const done=session.entries.filter(e=>e.done).length,volume=sessionVolume(session.entries)
+ const records=history?newRecords(history.filter(h=>h.student_id===session.student_id&&h.done_on<session.done_on),session.entries):[]
  return <article className={card+(session.pain===2?' border-[#b42318]':session.pain===1?' border-amber-400':'')}>
   <header className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="font-extrabold">{showStudent?`${session.student_name} · `:''}{dateLabel(session.done_on)} · {session.day_name||dayShort[session.day_key]}</h4>
    <span className="text-sm text-[#626274]">{done} de {session.entries.length} exercícios</span></header>
   <p className="mt-1 text-sm">{session.effort?`Esforço ${session.effort}/10 (${effortLabel(session.effort)})`:'Esforço não informado'}{' · '}
    <span className={session.pain===2?'font-bold text-[#b42318]':session.pain===1?'font-bold text-amber-700':''}>{session.pain>0&&<AlertTriangle aria-hidden="true" className="mr-1 inline h-4 w-4"/>}{painLabels[session.pain]}</span></p>
+  {(volume>0||records.length>0)&&<p className="mt-1 text-sm">{volume>0&&<>Volume: <b>{formatKg(volume)} kg</b></>}{records.length>0&&<span className="ml-1 font-bold text-[#6a8a27]">· 🏆 {records.map(r=>`${r.name} ${r.kind==='carga'?formatKg(r.value)+' kg':'(volume)'}`).join(', ')}</span>}</p>}
   {session.note&&<p className="mt-2 rounded-md bg-[#f7f6f2] p-2 text-sm">“{session.note}”</p>}
   <details className="mt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-bold">Ver exercícios</summary>
    <ul className="space-y-1 text-sm">{session.entries.map((e,i)=><li key={i} className="flex items-start gap-2">{e.done?<CheckCircle2 aria-label="feito" className="mt-0.5 h-4 w-4 shrink-0 text-[#6a8a27]"/>:<XCircle aria-label="não feito" className="mt-0.5 h-4 w-4 shrink-0 text-[#b0b0bb]"/>}
-    <span><b>{e.name}</b>{e.done&&[e.sets!==null?`${e.sets} séries`:'',e.reps?`${e.reps} rep.`:'',e.load].filter(Boolean).length?' — '+[e.sets!==null?`${e.sets} séries`:'',e.reps?`${e.reps} rep.`:'',e.load].filter(Boolean).join(' · '):''}{!e.done&&' — não fez'}</span></li>)}</ul></details>
+    <span><b>{e.name}</b>{e.done&&e.log?.length?' — '+e.log.map(l=>`${l.reps||'?'}${l.load?` × ${l.load}`:''}`).join(' | '):e.done&&[e.sets!==null?`${e.sets} séries`:'',e.reps?`${e.reps} rep.`:'',e.load].filter(Boolean).length?' — '+[e.sets!==null?`${e.sets} séries`:'',e.reps?`${e.reps} rep.`:'',e.load].filter(Boolean).join(' · '):''}{!e.done&&' — não fez'}
+     {e.effort&&<span className="block text-xs text-[#626274]">Esforço {e.effort}/10 ({effortWord(e.effort)})</span>}
+     {e.note&&<span className="block text-xs text-[#626274]">Obs.: “{e.note}”</span>}</span></li>)}</ul></details>
  </article>
 }
 
@@ -75,7 +81,7 @@ export function ProActivity({student,owner,only=false}:{student:string,owner:str
     <p className="font-bold">{s.student_name}</p><p>{s.week} treino{s.week===1?'':'s'} em 7 dias</p><p className="text-[#626274]">Último: {dateLabel(s.last.done_on)}{s.last.done_on===today?' ✓':''}</p>
     {s.pain&&<p className="font-bold text-amber-700"><AlertTriangle aria-hidden="true" className="mr-1 inline h-4 w-4"/>Relatou dor</p>}</li>)}</ul>}
   {!loading&&student&&mine.length>0&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Evolução deste aluno (gráficos)</summary><div className="mt-2"><Suspense fallback={<p role="status">Carregando…</p>}><EvolutionCharts sessions={mine}/></Suspense></div></details>}
-  {!loading&&student&&<><h4 className="font-bold">Registros deste aluno</h4>{mine.length?<div className="space-y-2">{mine.slice(0,20).map(s=><SessionCard key={s.session_id} session={s}/>)}</div>:<p className="text-sm text-[#626274]">Este aluno ainda não registrou treinos.</p>}</>}
+  {!loading&&student&&<><h4 className="font-bold">Registros deste aluno</h4>{mine.length?<div className="space-y-2">{mine.slice(0,20).map(s=><SessionCard key={s.session_id} session={s} history={mine}/>)}</div>:<p className="text-sm text-[#626274]">Este aluno ainda não registrou treinos.</p>}</>}
  </section>
 }
 
