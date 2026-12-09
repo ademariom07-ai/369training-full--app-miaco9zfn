@@ -28,3 +28,12 @@ Hoje no 369: modalidade corrida com cronômetro e voz; não há teste de VAM, pr
 - App personalizado: o aluno vê o app com logo, cor e nome do profissional (white label).
 
 Hoje no 369: não há testes nem cálculo de VO2/VAM/zonas. O app tem só a marca 369; o profissional aparece na vitrine, não há tema por profissional.
+
+## Áudio 4: visão do aluno durante o treino
+- Aluno abre e já vê o treino de hoje; "Iniciar treino".
+- Escolhe o exercício, vê as instruções, registra peso, repetições e observação.
+- Completou a série: grava na hora.
+- Terminou o exercício: responde o esforço (por exercício) e o app calcula e grava tudo.
+
+Hoje no 369 (WorkoutRunner): já tem treino de hoje, iniciar, vídeo, repetições e carga por série, descanso com voz, sugestão de carga, esforço (0-10) e dor no fim do treino, observação do treino.
+Faltam: esforço por exercício; observação por exercício/série; gravar cada série (hoje salva só o resumo: nº de séries, últimas reps, maior carga); salvar parcial durante o treino (hoje grava só ao concluir); cálculos (volume total = séries × reps × carga, recordes) para aluno e profissional.
