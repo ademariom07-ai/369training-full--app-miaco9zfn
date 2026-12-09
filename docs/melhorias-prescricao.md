@@ -57,3 +57,13 @@ Cuidado: notas e textos precisam ser nossos (não copiar o ranking do outro app)
 
 Hoje no 369: chat dentro do app (texto); avaliação física salva pelo profissional ou aluno; pagamentos pelo Mercado Pago; IA de treino com revisão (rascunho → revisão → publicado); gráficos de evolução; push.
 Faltam: formulário de check-in agendado automático; cobrança recorrente automática; "estilo do profissional" para a IA (modelos/regras próprias); mensagem de áudio no chat; enviar gráfico do aluno no chat com um toque; cartão de treino concluído para stories (imagem com marca 369 + profissional); painel de retenção (alunos sem treinar, plano vencendo).
+
+## Ordem de execução proposta (09/12/2026)
+1. Registro completo do treino (áudio 4): cada série gravada na hora, esforço e observação por exercício, volume e recordes. Base de dados para a Ísis, gráficos, stories e retenção.
+2. Relacionamento (áudio 6): cartão para stories; enviar gráfico no chat; áudio no chat; painel de retenção com alunos do app (a Ísis já aponta sumidos no CRM: estender aos alunos e mandar pelo chat do app, não WhatsApp).
+3. "Meu jeito de prescrever" + prescrição completa (áudios 1 e 6): Minha academia salva, objetivos técnicos, divisão A–F, ênfase muscular; Ísis e routine-ai passam a seguir as regras e modelos do profissional; arrastar para reordenar.
+4. Periodização em semanas (áudios 1 e 2): plano com várias semanas; aluno vê a semana atual; Ísis ajusta a próxima semana pelos registros.
+5. Corrida (áudios 3 e 2): testes → VO2 máx, VAM, zonas (cálculo sem IA) → plano de corrida com ritmos.
+6. Check-in automático e mensalidade recorrente (áudio 6): Ísis resume as respostas do check-in para o profissional.
+7. Ranking de exercícios no Radar (áudio 5): rascunho com fontes, revisão de profissional; Ísis usa o ranking na ênfase muscular.
+8. Marca do profissional (áudio 3): decisão do proprietário (sugestão: opção leve).
