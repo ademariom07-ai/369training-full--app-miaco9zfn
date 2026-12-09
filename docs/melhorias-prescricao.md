@@ -46,3 +46,14 @@ Faltam: esforço por exercício; observação por exercício/série; gravar cada
 
 Hoje no 369: Radar 369 (estudos e notas para parceiros, com nível de evidência); biblioteca de exercícios (exercise_library: nome, músculos, instruções, dicas por fase, vídeo, nível, equipamento). Não há ranking, nota nem vínculo exercício ↔ estudo.
 Cuidado: notas e textos precisam ser nossos (não copiar o ranking do outro app), com fonte citada e revisão de um profissional de educação física antes de publicar.
+
+## Áudio 6: a rotina do profissional (automação e relacionamento)
+- Nada no WhatsApp: tudo dentro do app.
+- Avaliações respondidas pelo aluno automaticamente (formulários enviados sozinhos, ex. check-in semanal/mensal).
+- Cobranças automáticas (mensalidade recorrente da consultoria).
+- IA monta os treinos "do jeito que eu ensinei": o profissional ensina o estilo dele (modelos, exercícios preferidos, regras) e só revisa e ajusta.
+- Tempo livre vai para vender e para relacionamento: mandar áudio aos alunos, mandar print dos gráficos de treino, manter a retenção.
+- Alunos postam o treino nos stories divulgando a consultoria (cartão pronto para compartilhar com a marca do profissional).
+
+Hoje no 369: chat dentro do app (texto); avaliação física salva pelo profissional ou aluno; pagamentos pelo Mercado Pago; IA de treino com revisão (rascunho → revisão → publicado); gráficos de evolução; push.
+Faltam: formulário de check-in agendado automático; cobrança recorrente automática; "estilo do profissional" para a IA (modelos/regras próprias); mensagem de áudio no chat; enviar gráfico do aluno no chat com um toque; cartão de treino concluído para stories (imagem com marca 369 + profissional); painel de retenção (alunos sem treinar, plano vencendo).
