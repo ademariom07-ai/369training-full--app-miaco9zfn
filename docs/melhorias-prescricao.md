@@ -19,3 +19,12 @@ Hoje no 369: IA com objetivo (8, linguagem do aluno), nível, dias, minutos, loc
 - Cada sessão: aquecimento, série principal, volta à calma, com ritmos (min/km) calculados da VAM.
 
 Hoje no 369: modalidade corrida com cronômetro e voz; não há teste de VAM, provas, semanas nem ritmos calculados.
+
+## Áudio 3: testes de corrida e app com a marca do profissional
+- Tela "Teste" com tipos: pista (distância fixa, ex. 1.000 m, 3.000 m, Cooper 12 min), esteira, teste por tempo e resultado de prova.
+- Escolhe o aluno, o teste feito e digita o tempo (ou a distância).
+- Calcula na hora: VO2 máximo, VAM e zonas de intensidade (ritmos por zona).
+- Esses números alimentam a prescrição e a periodização da corrida (áudio 2).
+- App personalizado: o aluno vê o app com logo, cor e nome do profissional (white label).
+
+Hoje no 369: não há testes nem cálculo de VO2/VAM/zonas. O app tem só a marca 369; o profissional aparece na vitrine, não há tema por profissional.
