@@ -30,6 +30,9 @@
 .photo369 .som{position:absolute;left:14px;top:14px;z-index:2;min-height:44px;padding:10px 16px;border:0;border-radius:10px 22px 10px 22px;background:var(--lime);color:var(--ink);font:inherit;font-weight:800;cursor:pointer;box-shadow:0 6px 18px #33325a40}
 .photo369 .som:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .photo369 .som[hidden]{display:none}
+.hero369{grid-template-areas:"copy photo" "cta photo";row-gap:0}
+.hero369 .copy{grid-area:copy;align-self:end}.hero369 .cta{grid-area:cta;align-self:start}.hero369 .photo369{grid-area:photo}
+@media(max-width:860px){.hero369{grid-template-areas:"copy" "photo" "cta";row-gap:20px}.hero369 .who{margin-top:4px}.photo369 .pieces.p1{width:56px;left:-12px;bottom:-12px}.photo369 .pieces.p2{display:none}.photo369 .som{left:10px;top:10px;padding:8px 14px}}
 .pieces{position:absolute;pointer-events:none}
 .pieces.p1{left:-26px;bottom:-22px;width:120px}.pieces.p2{right:12px;bottom:18px;width:92px}
 /* Por que 369 */
@@ -110,15 +113,10 @@ body.brand-central footer a{color:#a5ce41;font-weight:700}
 <main class="h369">
 
 <section class="hero369" aria-labelledby="h1-369">
- <div>
+ <div class="copy">
   <span class="kicker">Seu universo de saúde e bem-estar</span>
   <h1 id="h1-369">Encontre o profissional certo e <em>mantenha a constância.</em></h1>
   <p>A 369 WELLNESS une você a profissionais de treino, nutrição, fisioterapia, psicologia e artes marciais, perto de você ou online. Treino, dieta, agenda e evolução no mesmo aplicativo.</p>
-  <div class="who">
-   <a class="al" href="/acesso"><span>Para alunos</span><b>Quero começar</b></a>
-   <a class="pa" href="/acesso?perfil=parceiro"><span>Para profissionais</span><b>Quero ser parceiro</b></a>
-  </div>
-  <p class="login">Já tem conta? <a href="/acesso">Entrar</a></p>
  </div>
  <div class="photo369 video">
   <div class="frame">
@@ -128,6 +126,13 @@ body.brand-central footer a{color:#a5ce41;font-weight:700}
   <button type="button" class="som" id="hero-som" hidden>🔊 Ativar som</button>
   <svg class="pieces p1" viewBox="0 0 120 120" aria-hidden="true"><use href="#pc-ring" x="0" y="0" width="70" height="70" fill="#33325a"/><use href="#pc-leaf" x="52" y="52" width="56" height="56" fill="#a5ce41" transform="rotate(180 80 80)"/></svg>
   <svg class="pieces p2" viewBox="0 0 100 100" aria-hidden="true"><use href="#pc-leaf" x="0" y="0" width="58" height="58" fill="#6a8a27"/><use href="#pc-ring" x="40" y="40" width="58" height="58" fill="#7f7f95" transform="rotate(90 69 69)"/></svg>
+ </div>
+ <div class="cta">
+  <div class="who">
+   <a class="al" href="/acesso"><span>Para alunos</span><b>Quero começar</b></a>
+   <a class="pa" href="/acesso?perfil=parceiro"><span>Para profissionais</span><b>Quero ser parceiro</b></a>
+  </div>
+  <p class="login">Já tem conta? <a href="/acesso">Entrar</a></p>
  </div>
 </section>
 
