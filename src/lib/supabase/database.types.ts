@@ -936,6 +936,18 @@ export type Database = {
         Args: { p_rules: string; p_favorites: string[] | null; p_avoid: string[] | null; p_gyms: Json | null; p_models: Json | null }
         Returns: string
       }
+      save_run_test: {
+        Args: { p_student: string | null; p_kind: string; p_distance: number | null; p_seconds: number | null; p_speed: number | null; p_date: string; p_note: string | null }
+        Returns: string
+      }
+      list_run_tests: {
+        Args: { p_student: string | null }
+        Returns: { id: string; student_id: string; author_name: string; kind: string; distance_m: number | null; seconds: number | null; speed: number | null; done_on: string; vo2: number; vam: number; note: string | null; mine: boolean }[]
+      }
+      delete_run_test: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       save_my_gyms: {
         Args: { p_gyms: Json }
         Returns: string

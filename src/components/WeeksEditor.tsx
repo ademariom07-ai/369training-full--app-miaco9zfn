@@ -15,7 +15,7 @@ export function WeeksEditor({value,onChange}:{value:Weeks|null,onChange:(w:Weeks
  const upd=(i:number,patch:Partial<Week>)=>value&&onChange({...value,list:value.list.map((w,j)=>j===i?{...w,...patch}:w)})
  const now=value?currentWeek(value,todayInfo().iso):null
  return <fieldset className={card+' space-y-3 bg-[#f9f9fb]'}><legend className="flex items-center gap-2 px-1 font-extrabold"><CalendarRange aria-hidden="true" className="h-5 w-5 text-[#6a8a27]"/>Periodização em semanas <span className="font-normal text-[#626274]">(opcional)</span></legend>
-  <p className="text-sm text-[#626274]">Os exercícios ficam os mesmos; cada semana muda séries, repetições e carga. O aluno vê a semana atual no treino.</p>
+  <p className="text-sm text-[#626274]">Os exercícios ficam os mesmos; cada semana muda séries, repetições e carga (musculação) ou o volume (corrida, bike, natação). O aluno vê a semana atual no treino.</p>
   <div className="grid gap-2 sm:grid-cols-4">
    <label className="text-sm font-semibold">Modelo<select className={field} value={model} onChange={e=>setModel(e.target.value as PeriodModel)}>{PERIOD_MODELS.map(m=><option key={m.key} value={m.key}>{m.label}</option>)}</select></label>
    <label className="text-sm font-semibold">Semanas<Input type="number" min={1} max={16} value={total} onChange={e=>setTotal(Math.max(1,Math.min(16,Number(e.target.value)||1)))}/></label>
@@ -29,7 +29,8 @@ export function WeeksEditor({value,onChange}:{value:Weeks|null,onChange:(w:Weeks
    <label className="text-xs sm:col-span-2">Séries (±)<select className={field} value={w.sets} onChange={e=>upd(i,{sets:Number(e.target.value)})}>{[-3,-2,-1,0,1,2,3].map(n=><option key={n} value={n}>{n>0?'+'+n:n===0?'igual':n}</option>)}</select></label>
    <label className="text-xs sm:col-span-2">Repetições<Input maxLength={20} value={w.reps} placeholder="da ficha" onChange={e=>upd(i,{reps:e.target.value})}/></label>
    <label className="text-xs sm:col-span-2">Carga<Input maxLength={40} value={w.load} placeholder="leve, +5%…" onChange={e=>upd(i,{load:e.target.value})}/></label>
-   <label className="text-xs sm:col-span-3">Observação<Input maxLength={200} value={w.note} onChange={e=>upd(i,{note:e.target.value})}/></label>
+   <label className="text-xs sm:col-span-3">Volume (corrida, bike…)<select className={field} value={w.vol??''} onChange={e=>upd(i,{vol:e.target.value?Number(e.target.value):undefined})}><option value="">igual</option>{[40,50,60,70,75,80,90,100,110,120,130,140,150,160].map(n=><option key={n} value={n}>{n}%</option>)}</select></label>
+   <label className="text-xs sm:col-span-12">Observação<Input maxLength={200} value={w.note} onChange={e=>upd(i,{note:e.target.value})}/></label>
   </div>)}</div>
   <div className="flex flex-wrap gap-2">{value.list.length<16&&<Button type="button" variant="outline" onClick={()=>onChange({...value,list:[...value.list,{...value.list[value.list.length-1]}]})}>+ Semana</Button>}
    {value.list.length>1&&<Button type="button" variant="outline" onClick={()=>onChange({...value,list:value.list.slice(0,-1)})}>− Última semana</Button>}
@@ -47,7 +48,7 @@ export function WeekBanner({weeks}:{weeks:Weeks}){
   {now.state==='terminou'&&<p className="text-sm font-semibold">A periodização terminou. Fale com o seu profissional sobre a próxima fase.</p>}
   {weekSummary(w)&&<p className="text-sm">{weekSummary(w)}{now.state==='em_andamento'&&` · de ${br(now.from)} a ${br(now.to)}`}</p>}
   {w.note&&<p className="text-sm text-[#45445f]">{w.note}</p>}
-  {(w.sets!==0||!!w.reps)&&<p className="text-xs text-[#626274]">As séries e repetições abaixo já estão ajustadas para esta semana.</p>}
+  {(w.sets!==0||!!w.reps||(!!w.vol&&w.vol!==100))&&<p className="text-xs text-[#626274]">Os treinos abaixo já estão ajustados para esta semana.</p>}
   <details><summary className="min-h-11 cursor-pointer py-2 text-sm font-bold">Ver todas as semanas</summary>
    <ol className="space-y-1 text-sm">{weeks.list.map((x,i)=><li key={i} className={i===now.index?'font-bold':''}>Semana {i+1} ({br(addWeek(weeks.start,i))}) — {x.phase}{weekSummary(x)?`: ${weekSummary(x)}`:''}</li>)}</ol></details>
  </section>

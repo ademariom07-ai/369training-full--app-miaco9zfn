@@ -23,6 +23,8 @@ const MODEL: (typeof MODELS)[number] = (MODELS as readonly string[]).includes(en
 const DAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] as const
 const DAY_NAMES: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 'quarta', qui: 'quinta', sex: 'sexta', sab: 'sábado', dom: 'domingo' }
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
+// Modalidade de cada dia (igual ao app: src/lib/trainingModes.ts).
+const MODES = ['musculacao', 'funcional', 'aerobico', 'corrida', 'bike', 'natacao'] as const
 const TRAINING_AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais']
 const AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais', 'nutricao', 'psicologia'] as const
 const ACTION_TYPES = ['criar', 'alterar', 'ajustar_semana', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento', 'crm_retorno', 'crm_situacao', 'crm_registro', 'crm_mensagem', 'aluno_mensagem'] as const
@@ -40,12 +42,13 @@ function cors(origin: string | null) {
 }
 
 const daySchema = {
-  type: 'object', additionalProperties: false, required: ['key', 'name', 'items'],
+  type: 'object', additionalProperties: false, required: ['key', 'name', 'mode', 'items'],
   properties: {
-    key: { type: 'string', enum: [...DAYS] }, name: { type: 'string' },
+    key: { type: 'string', enum: [...DAYS] }, name: { type: 'string' }, mode: { type: 'string', enum: [...MODES] },
     items: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['library', 'name', 'sets', 'reps', 'rest', 'load', 'notes'],
-      properties: { library: { type: 'string', enum: [...LIBRARY, ''] }, name: { type: 'string' }, sets: { type: 'integer' }, reps: { type: 'string' }, rest: { type: 'string' }, load: { type: 'string' }, notes: { type: 'string' } },
+      type: 'object', additionalProperties: false, required: ['library', 'name', 'sets', 'reps', 'rest', 'load', 'notes', 'dur', 'dist', 'intensity'],
+      properties: { library: { type: 'string', enum: [...LIBRARY, ''] }, name: { type: 'string' }, sets: { type: 'integer' }, reps: { type: 'string' }, rest: { type: 'string' }, load: { type: 'string' }, notes: { type: 'string' },
+        dur: { type: 'string' }, dist: { type: 'string' }, intensity: { type: 'string' } },
     } },
   },
 }
@@ -132,8 +135,10 @@ Regras das dietas: horários coerentes com a rotina (pergunte se não souber); q
 Regras dos treinos:
 - Dias: se o profissional não disser, use os mesmos dias do plano publicado; se não houver, 3 dias (seg, qua, sex). Um treino por dia, com nome curto (ex.: "Treino A — pernas e glúteos"). 4 a 8 exercícios por dia, nunca mais de 10.
 - Periodização: quando o treino tem semanas, o contexto mostra a semana atual e a próxima. "criar" e "alterar" mantêm as semanas existentes. Para mudar uma semana use "ajustar_semana"; em "reply", diga o que mudou e por quê (cite os registros).
+- Corrida: quando o aluno tem teste de corrida, use os ritmos das zonas dele (min/km) em "intensity" de cada bloco (ex.: "Z2 · 6:10/km"); aquecimento e desaquecimento em Z1. Dias de corrida usam a modalidade "corrida" (aquecimento, parte principal, volta à calma). Para um plano completo por semanas, sugira o botão "Montar plano de corrida" na ficha do aluno.
 - Divisão: se ele pedir A, AB, ABC… até ABCDEF ou full body, monte as fichas (Treino A, Treino B…) e distribua em rodízio pelos dias (ex.: ABC em 5 dias = A, B, C, A, B), repetindo a MESMA ficha (mesmo nome e exercícios) quando ela voltar. Ênfase muscular pedida: mais volume nesses grupos, sem abandonar o resto.
 - Se houver o bloco "MEU JEITO DE PRESCREVER", siga as regras, prefira os exercícios preferidos, NUNCA use os que ele não usa e copie o formato dos modelos dele. Se ele citar uma academia salva, use só os equipamentos dela. A segurança do aluno vem antes de qualquer regra.
+- Modalidade ("mode") de cada dia: "musculacao" (padrão), "funcional", "aerobico", "corrida", "bike" ou "natacao". Fora da musculação, cada item é um bloco: "dur" (tempo, ex.: "10 min"), "dist" (ex.: "800 m", "8 km"), "intensity" (pace, zona ou ritmo), "sets" = repetições do bloco (tiros) e "rest" = recuperação; deixe "library" e "load" vazios. Na musculação deixe "dur", "dist" e "intensity" vazios. Ao alterar um plano, mantenha a modalidade e os campos de cada dia.
 - Preencha "library" com o exercício da lista quando for o mesmo movimento (tem animação no app); prefira exercícios da lista. Deixe vazio quando nenhum servir.
 - Em "load", a carga ou intensidade (ex.: "12 kg", "leve", "peso para 12 repetições"). Em "notes" de cada exercício, uma dica curta. Em "notes" do plano, aquecimento, progressão e o aviso de parar se sentir dor, tontura ou falta de ar.` : ''}
 - Nunca faça diagnóstico, não prescreva remédios nem suplementos, não prometa resultados.
@@ -159,6 +164,17 @@ export function styleBlock(r: StyleRow | null) {
   return parts.length ? `MEU JEITO DE PRESCREVER (siga ao criar ou alterar treinos)\n${parts.join('\n')}\n\n` : ''
 }
 
+// Último teste de corrida em texto: VO2, VAM e ritmo de cada zona (% da VAM, igual ao app).
+type RunRow = { kind: string; distance_m: number | null; seconds: number | null; speed: number | null; done_on: string; vo2: number; vam: number }
+const ZONES = [['Z1 regenerativo', 60, 70], ['Z2 leve', 70, 80], ['Z3 moderado', 80, 87], ['Z4 limiar', 87, 93], ['Z5 VO2/VAM', 95, 105]] as const
+const runPace = (kmh: number) => { const s = Math.round(3600 / kmh); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+export function runText(r: RunRow) {
+  const vam = Number(r.vam)
+  if (!(vam > 0)) return ''
+  return ` Teste de corrida ${r.done_on.split('-').reverse().slice(0, 2).join('/')}: VO2 máx ${r.vo2}, VAM ${vam} km/h. Ritmos: ` +
+    ZONES.map(([n, a, b]) => `${n} ${runPace(vam * a / 100)}–${runPace(vam * b / 100)}/km`).join('; ')
+}
+
 type Msg = { role: 'user' | 'assistant'; content: string }
 type WeekRow = { phase: string; sets: number; reps: string; load: string; note: string }
 type Plan = { plan_id: string; student_id: string; kind: string; status: string; title: string; notes: string | null; structure: { weeks?: { start: string; model: string; list: WeekRow[] }; days?: { key: string; name: string; items: Record<string, unknown>[] }[]; meals?: { name: string; time?: string | null; items: Record<string, unknown>[] }[] }; mine: boolean; updated_at: string }
@@ -176,9 +192,11 @@ export function weeksText(p: Plan, today: string) {
   const state = diff < 0 ? `começa em ${dm(w.start)}` : Math.floor(diff / 7) >= w.list.length ? 'TERMINOU' : `semana atual ${cur + 1}`
   return `  Periodização ${w.model}, ${w.list.length} semanas desde ${dm(w.start)} (${state}): ` + w.list.map((x, i) => `S${i + 1}${i === cur ? '*' : ''} ${weekLine(x)}`).join('; ')
 }
+const blockText = (i: Record<string, unknown>) => [Number(i.sets) > 1 ? `${i.sets}x` : '', i.dist, i.dur, i.intensity ? `@ ${i.intensity}` : '', i.rest ? `rec ${i.rest}` : ''].filter(Boolean).join(' ')
 const planText = (p: Plan, full: boolean) => p.kind === 'dieta' ? mealText(p, full) : (p.structure.days || []).map((d) =>
-  `  ${DAY_NAMES[d.key] || d.key} — ${d.name}: ` + d.items.map((i) => full
-    ? `${i.name} ${i.sets ?? ''}x${i.reps ?? ''}${i.load ? ` (${i.load})` : ''}${i.rest ? ` desc ${i.rest}` : ''}${i.notes ? ` [${clip(i.notes, 80)}]` : ''}`
+  `  ${DAY_NAMES[d.key] || d.key} — ${d.name}${(d as { mode?: string }).mode && (d as { mode?: string }).mode !== 'musculacao' ? ` [${(d as { mode?: string }).mode}]` : ''}: ` + d.items.map((i) =>
+    (d as { mode?: string }).mode && (d as { mode?: string }).mode !== 'musculacao' ? `${i.name} ${blockText(i)}${full && i.notes ? ` [${clip(i.notes, 80)}]` : ''}`
+    : full ? `${i.name} ${i.sets ?? ''}x${i.reps ?? ''}${i.load ? ` (${i.load})` : ''}${i.rest ? ` desc ${i.rest}` : ''}${i.notes ? ` [${clip(i.notes, 80)}]` : ''}`
     : `${i.name} ${i.sets ?? ''}x${i.reps ?? ''}${i.load ? ` (${i.load})` : ''}`).join('; ')).join('\n')
 const painText = ['sem dor', 'DOR LEVE', 'DOR FORTE']
 const sessionText = (s: Session) => {
@@ -234,12 +252,19 @@ function normalizeDays(raw: unknown) {
     const key = String(d?.key)
     if (!(DAYS as readonly string[]).includes(key) || seen.has(key)) return []
     seen.add(key)
-    const items = (Array.isArray(d.items) ? d.items : []).slice(0, 12).map((i: Record<string, unknown>) => ({
-      name: LIBRARY.includes(String(i.library)) ? String(i.library) : clip(i.name, 80),
-      sets: Number.isInteger(i.sets) && (i.sets as number) >= 1 && (i.sets as number) <= 10 ? i.sets : 3,
-      reps: clip(i.reps, 20), rest: clip(i.rest, 20), load: clip(i.load, 40), video: null, notes: clip(i.notes, 300),
-    })).filter((i) => i.name)
-    return items.length ? [{ key, name: clip(d.name, 60) || 'Treino', items }] : []
+    const mode = (MODES as readonly string[]).includes(String(d.mode)) ? String(d.mode) : 'musculacao', strength = mode === 'musculacao', max = strength ? 10 : 30
+    const items = (Array.isArray(d.items) ? d.items : []).slice(0, 12).map((i: Record<string, unknown>) => {
+      const base = {
+        name: strength && LIBRARY.includes(String(i.library)) ? String(i.library) : clip(i.name, 80) || (LIBRARY.includes(String(i.library)) ? String(i.library) : ''),
+        sets: Number.isInteger(i.sets) && (i.sets as number) >= 1 && (i.sets as number) <= max ? i.sets : strength ? 3 : 1,
+        reps: clip(i.reps, 20), rest: clip(i.rest, 20), load: clip(i.load, 40), video: null, notes: clip(i.notes, 300),
+      }
+      if (strength) return base
+      const extra: Record<string, string> = {}
+      for (const [k, n] of [['dur', 20], ['dist', 20], ['intensity', 40]] as const) { const v = clip(i[k], n); if (v) extra[k] = v }
+      return { ...base, ...extra }
+    }).filter((i) => i.name)
+    return items.length ? [{ key, name: clip(d.name, 60) || 'Treino', items, ...(strength ? {} : { mode }) }] : []
   })
 }
 
@@ -373,6 +398,8 @@ Deno.serve(async (req) => {
   ])
   const history = await Promise.all(ids.map(async (id) => { const { data } = await user.rpc('list_routine_sessions', { p_student: id }); return (data || []) as Session[] }))
   const plans = await Promise.all(ids.map(async (id) => { const { data } = await user.rpc('list_routines', { p_student: id }); return (data || []) as Plan[] }))
+  // Testes de corrida (SQL 73): o último de cada aluno, com VO2, VAM e ritmos das zonas. Sem o SQL, fica vazio.
+  const runs = await Promise.all(ids.map(async (id) => { if (planKind !== 'treino') return null; const { data } = await user.rpc('list_run_tests', { p_student: id }); return (Array.isArray(data) ? data[0] : null) as RunRow | null }))
   const students = ids.map((id, i) => {
     const own = plans[i].filter((p) => p.kind === (planKind || 'treino'))
     return {
@@ -381,7 +408,7 @@ Deno.serve(async (req) => {
       published: own.find((p) => p.status === 'publicado') || null,
       draft: own.filter((p) => p.mine && p.status === 'rascunho').sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] || null,
       review: own.find((p) => p.status === 'revisao') || null,
-      sessions: history[i].slice(0, 4), history: history[i],
+      sessions: history[i].slice(0, 4), history: history[i], run: runs[i],
     }
   })
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
@@ -403,6 +430,7 @@ Deno.serve(async (req) => {
     planKind ? (s.draft ? ` RASCUNHO atual: "${s.draft.title}"${s.draft.notes ? ` (orientações: ${clip(s.draft.notes, 300)})` : ''}\n${planText(s.draft, true)}` : ' Sem rascunho.') : '',
     s.draft ? weeksText(s.draft, today) : '',
     s.review ? ` Há um treino gerado pelo aluno com IA aguardando revisão: "${s.review.title}".` : '',
+    s.run ? runText(s.run) : '',
     evolutionText(s.history, today).text,
     s.sessions.length ? ` Últimos registros:\n${s.sessions.map(sessionText).join('\n')}` : '',
   ].filter(Boolean).join('\n')).join('\n\n')

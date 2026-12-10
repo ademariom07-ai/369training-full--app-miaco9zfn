@@ -2,7 +2,8 @@ import React,{Suspense,lazy,useCallback,useEffect,useRef,useState} from 'react'
 const Evolution=lazy(()=>import('@/components/Evolution'))
 const WorkoutRunner=lazy(()=>import('@/components/WorkoutRunner'))
 const ProBody=lazy(()=>import('@/components/BodyProgress').then(m=>({default:m.ProBody})))
-import {Apple,ArrowDown,ArrowUp,CheckCircle2,Circle,Dumbbell,GripVertical,LineChart as ChartIcon,Plus,Sparkles,Trash2} from 'lucide-react'
+const RunTests=lazy(()=>import('@/components/RunTests'))
+import {Apple,ArrowDown,ArrowUp,CheckCircle2,Circle,Dumbbell,Footprints,GripVertical,LineChart as ChartIcon,Plus,Sparkles,Trash2} from 'lucide-react'
 import {canMoveItem,moveItem,type Spot} from '@/lib/routineMove'
 import {applyWeek,currentWeek,type Weeks} from '@/lib/periodization'
 import {WeekBanner,WeeksEditor} from '@/components/WeeksEditor'
@@ -67,7 +68,7 @@ export function RoutineDisplay({routine,logs,canLog,onToggle,logSlot}:{routine:R
 
 // Aluno: "Meu treino / dieta".
 export function StudentRoutines({owner,onAi,legacy}:{owner:string,onAi:()=>void,legacy?:React.ReactNode}){
- const [kind,setKind]=useState<Kind|'evolucao'>('treino'),[rows,setRows]=useState<Routine[]>([]),[logs,setLogs]=useState<{day_key:string,done_on:string}[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
+ const [kind,setKind]=useState<Kind|'evolucao'|'corrida'>('treino'),[rows,setRows]=useState<Routine[]>([]),[logs,setLogs]=useState<{day_key:string,done_on:string}[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
  const load=useCallback(async()=>{setLoading(true);setError('');try{setRows(await listRoutines(null))}catch(err){setError(errorText(err,'Não foi possível carregar.'))}finally{setLoading(false)}},[])
  useEffect(()=>{void load()},[load,owner])
  const active=rows.find(r=>r.kind===kind&&r.status==='publicado'),review=rows.find(r=>r.kind===kind&&r.status==='revisao')
@@ -90,10 +91,11 @@ export function StudentRoutines({owner,onAi,legacy}:{owner:string,onAi:()=>void,
   try{await saveRoutineSession({plan:active.plan_id,day:day.key,date,effort:null,pain:0,note:'',entries:sessionEntriesFrom(day)});refresh()}catch(err){setError(errorText(err,'Não foi possível registrar.'))}finally{setQuickBusy(false)}}
  async function toggle(day:DayKey|'todos',done:boolean){if(!active)return;try{await logRoutineDay(active.plan_id,day,todayInfo().iso,done);setLogs(await routineProgress(active.plan_id))}catch(err){setError(errorText(err,'Não foi possível registrar.'))}}
  return <section className="space-y-4" aria-label="Meu treino e dieta">
-  <div className="flex flex-wrap gap-2" role="tablist">{([['treino','Treino',Dumbbell],['dieta','Dieta',Apple],['evolucao','Evolução',ChartIcon]] as const).map(([k,label,Icon])=><Button key={k} type="button" role="tab" aria-selected={kind===k} variant={kind===k?'default':'outline'} onClick={()=>setKind(k)}><Icon aria-hidden="true" className="mr-2 h-4 w-4"/>{label}</Button>)}</div>
+  <div className="flex flex-wrap gap-2" role="tablist">{([['treino','Treino',Dumbbell],['dieta','Dieta',Apple],['evolucao','Evolução',ChartIcon],['corrida','Corrida',Footprints]] as const).map(([k,label,Icon])=><Button key={k} type="button" role="tab" aria-selected={kind===k} variant={kind===k?'default':'outline'} onClick={()=>setKind(k)}><Icon aria-hidden="true" className="mr-2 h-4 w-4"/>{label}</Button>)}</div>
   {error&&<p role="alert">{error}</p>}
   {kind==='treino'&&active&&running?<Suspense fallback={<p role="status">Carregando…</p>}><WorkoutRunner plan={active.plan_id} day={running} sessions={sessions} coach={active.author_id!==active.student_id&&active.author_name?active.author_name:null} onClose={()=>setRunning(null)} onSaved={()=>{setRunning(null);refresh()}}/></Suspense>
-  :kind==='evolucao'?<Suspense fallback={<p role="status">Carregando…</p>}><Evolution student={null} owner={owner}/></Suspense>:loading?<p role="status">Carregando…</p>:active?<><div><h3 className="text-xl font-extrabold">{active.title}</h3><p className="text-sm text-[#626274]">{sourceLabel(active)}{active.source==='ia_aluno'&&' · não substitui a orientação de um profissional'}</p></div>
+  :kind==='evolucao'?<Suspense fallback={<p role="status">Carregando…</p>}><Evolution student={null} owner={owner}/></Suspense>
+  :kind==='corrida'?<Suspense fallback={<p role="status">Carregando…</p>}><RunTests student={null}/></Suspense>:loading?<p role="status">Carregando…</p>:active?<><div><h3 className="text-xl font-extrabold">{active.title}</h3><p className="text-sm text-[#626274]">{sourceLabel(active)}{active.source==='ia_aluno'&&' · não substitui a orientação de um profissional'}</p></div>
    <RoutineDisplay routine={active} logs={logs} canLog onToggle={(d,v)=>void toggle(d,v)} logSlot={active.kind==='treino'?logSlot:undefined}/>
    {active.kind==='treino'&&sessions.length>1&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Meu histórico ({sessions.length})</summary><div className="mt-2 space-y-2">{sessions.slice(0,30).map(s=><SessionCard key={s.session_id} session={s} history={sessions}/>)}</div></details>}</>
   :<div className={card}><p className="font-semibold">{kind==='treino'?'Você ainda não tem um treino.':'Você ainda não tem uma dieta.'}</p>
@@ -230,7 +232,7 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
 export function ProRoutines({owner,links,onAi,focus=false}:{owner:string,links:ParticipantLink[],onAi:(student:string)=>void,focus?:boolean}){
  const students=links.filter(l=>l.state==='active')
  const [student,setStudent]=useState(students[0]?.student_id||''),[rows,setRows]=useState<Routine[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState('')
- const [editing,setEditing]=useState<{kind:Kind,initial?:Routine,mode?:TrainingMode}|null>(null),[viewing,setViewing]=useState<Routine|null>(null),[logs,setLogs]=useState<{day_key:string,done_on:string}[]>([])
+ const [editing,setEditing]=useState<{kind:Kind,initial?:Routine|{title:string,notes:string|null,structure:Structure},mode?:TrainingMode}|null>(null),[viewing,setViewing]=useState<Routine|null>(null),[logs,setLogs]=useState<{day_key:string,done_on:string}[]>([])
  useEffect(()=>{if(!students.some(st=>st.student_id===student)&&students[0])setStudent(students[0].student_id)},[students,student])
  const load=useCallback(async()=>{if(!student)return;setLoading(true);setError('');try{setRows(await listRoutines(student))}catch(err){setError(errorText(err,'Não foi possível carregar.'))}finally{setLoading(false)}},[student])
  useEffect(()=>{setEditing(null);setViewing(null);void load()},[load,owner])
@@ -260,6 +262,7 @@ export function ProRoutines({owner,links,onAi,focus=false}:{owner:string,links:P
    <span className="flex-1"><span className="block font-bold">{r.kind==='treino'?'Treino':'Dieta'} · {r.title}</span><span className="block text-sm text-[#626274]">{sourceLabel(r)} · {r.status==='publicado'?'Publicado':r.status==='revisao'?'Aguardando sua revisão':'Rascunho'}</span></span>
   </button></li>)}</ul>}
   {!focus&&<ProActivity student={student} owner={owner}/>}
+  {!focus&&student&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 text-lg font-extrabold">Corrida: testes, zonas e plano deste aluno</summary><div className="mt-3"><Suspense fallback={<p role="status">Carregando…</p>}><RunTests key={student} student={student} canPlan onPlan={p=>{setEditing({kind:'treino',initial:p});try{window.scrollTo({top:0})}catch{/* sem rolagem */}}}/></Suspense></div></details>}
   {!focus&&student&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 text-lg font-extrabold">Avaliação física e fotos deste aluno</summary><div className="mt-3"><Suspense fallback={<p role="status">Carregando…</p>}><ProBody key={student} student={student} owner={owner}/></Suspense></div></details>}
  </section>
 }

@@ -63,7 +63,7 @@ Faltam: formulário de check-in agendado automático; cobrança recorrente autom
 2. [feito, SQL 70] Relacionamento (áudio 6): cartão para stories; enviar gráfico no chat; áudio no chat; painel de retenção com alunos do app (a Ísis já aponta sumidos no CRM: estender aos alunos e mandar pelo chat do app, não WhatsApp).
 3. [feito, SQL 71] "Meu jeito de prescrever" + prescrição completa (áudios 1 e 6): Minha academia salva, objetivos técnicos, divisão A–F, ênfase muscular; Ísis e routine-ai passam a seguir as regras e modelos do profissional; arrastar para reordenar.
 4. [feito, SQL 72] Periodização em semanas (áudios 1 e 2): plano com várias semanas; aluno vê a semana atual; Ísis ajusta a próxima semana pelos registros.
-5. Corrida (áudios 3 e 2): testes → VO2 máx, VAM, zonas (cálculo sem IA) → plano de corrida com ritmos.
+5. [feito, SQL 73] Corrida (áudios 3 e 2): testes → VO2 máx, VAM, zonas (cálculo sem IA) → plano de corrida com ritmos.
 6. Check-in automático e mensalidade recorrente (áudio 6): Ísis resume as respostas do check-in para o profissional.
 7. Ranking de exercícios no Radar (áudio 5): rascunho com fontes, revisão de profissional; Ísis usa o ranking na ênfase muscular.
 8. Marca do profissional (áudio 3): decisão do proprietário (sugestão: opção leve).
