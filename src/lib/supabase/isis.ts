@@ -9,10 +9,11 @@ export const ASSISTANT_NAME='Ísis'
 export const FUNCTION_NAME='Isis'
 type Client=SupabaseClient<Database>
 export type IsisMessage={role:'user'|'assistant',content:string}
-export type IsisResult={type:'criar'|'alterar'|'enviar'|'agendar'|'liberar_dia'|'cancelar_agendamento'|'crm_retorno'|'crm_situacao'|'crm_registro'|'crm_mensagem',student_id:string|null,student_name:string,plan_id:string|null,status:string,kind?:'treino'|'dieta',summary?:string,error?:string,
+export type IsisResult={type:'criar'|'alterar'|'enviar'|'agendar'|'liberar_dia'|'cancelar_agendamento'|'crm_retorno'|'crm_situacao'|'crm_registro'|'crm_mensagem'|'aluno_mensagem',student_id:string|null,student_name:string,plan_id:string|null,status:string,kind?:'treino'|'dieta',summary?:string,error?:string,
  contact_id?:string,message?:string,whatsapp?:string|null}
 export const AGENDA_ACTIONS=['agendar','liberar_dia','cancelar_agendamento']
-export const CRM_ACTIONS=['crm_retorno','crm_situacao','crm_registro','crm_mensagem']
+// aluno_mensagem: mensagem pronta para um aluno do app (o profissional confere e envia no chat). Usa o mesmo cartão das mensagens do CRM.
+export const CRM_ACTIONS=['crm_retorno','crm_situacao','crm_registro','crm_mensagem','aluno_mensagem']
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function parseIsisResponse(data:unknown):{reply:string,results:IsisResult[]}{

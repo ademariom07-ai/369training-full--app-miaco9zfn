@@ -1,7 +1,11 @@
 import React,{Suspense,lazy,useEffect,useState} from 'react'
 const EvolutionCharts=lazy(()=>import('@/components/Evolution').then(m=>({default:m.EvolutionCharts})))
 import {AlertTriangle,CheckCircle2,XCircle} from 'lucide-react'
-import {effortWord,formatKg,newRecords,sessionVolume} from '@/lib/evolution'
+import {bestMarks,effortWord,evolutionHighlights,formatKg,newRecords,sessionVolume,shortDate,weeklySeries} from '@/lib/evolution'
+import {readOwnProfile} from '@/lib/supabase/profiles'
+import {openChat,sendChat,sendImageToStudent} from '@/lib/supabase/chat'
+import {readParticipantLinks} from '@/lib/supabase/participantLinks'
+import {reasonLabels,retentionList,type RetentionItem,type RetentionStudent} from '@/lib/retention'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {dayShort,deleteRoutineSession,effortLabel,listRoutineSessions,painLabels,recentDates,saveRoutineSession,sessionEntriesFrom,summarizeSessions,todayInfo,
@@ -68,6 +72,63 @@ export function SessionCard({session,showStudent=false,history}:{session:Session
  </article>
 }
 
+// Profissional: gera o relatório de evolução (imagem) e manda ao aluno no chat do app.
+export function SendReport({sessions,student,studentName}:{sessions:Session[],student:string,studentName:string}){
+ const first=(studentName||'').split(' ')[0]||'tudo bem'
+ const [img,setImg]=useState<{blob:Blob,url:string}|null>(null),[caption,setCaption]=useState(`Oi, ${first}! Olha a sua evolução nas últimas semanas 💪 Bora manter o ritmo!`)
+ const [busy,setBusy]=useState(''),[note,setNote]=useState('')
+ useEffect(()=>()=>{if(img)URL.revokeObjectURL(img.url)},[img])
+ async function make(){setBusy('gerando');setNote('')
+  try{const me=await readOwnProfile().catch(()=>null),{progressReportImage}=await import('@/lib/shareImages')
+   const weekly=weeklySeries(sessions).slice(-8)
+   const blob=await progressReportImage({student:first,coach:me?.display_name||'seu profissional',period:weekly.length>1?`Semanas de ${weekly[0].label} a ${weekly[weekly.length-1].label}`:'Esta semana',
+    weekly,highlights:evolutionHighlights(sessions).filter(h=>!h.startsWith('Relatou dor')),marks:bestMarks(sessions).slice(0,4).map(m=>({name:m.name,text:`${formatKg(m.kg as number)} kg (${shortDate(m.kgDate)})`}))})
+   setImg({blob,url:URL.createObjectURL(blob)})}
+  catch(err){setNote(errorText(err,'Não foi possível gerar o relatório.'))}finally{setBusy('')}}
+ async function send(){if(!img)return;setBusy('enviando');setNote('')
+  try{await sendImageToStudent(student,img.blob,caption.trim());setNote(`✓ Enviado no chat para ${first}.`);setImg(null)}
+  catch(err){setNote(errorText(err,'Não foi possível enviar.'))}finally{setBusy('')}}
+ return <div className="space-y-2 rounded-md bg-[#f7f6f2] p-3">
+  {!img?<Button type="button" disabled={!!busy} onClick={()=>void make()}>{busy?'Gerando…':`📊 Enviar relatório de evolução para ${first}`}</Button>
+  :<><img src={img.url} alt={`Relatório de evolução de ${first}`} className="max-h-96 rounded-md border"/>
+   <label className="block text-sm font-semibold">Mensagem junto (pode editar)<textarea className={field} rows={2} maxLength={500} value={caption} onChange={e=>setCaption(e.target.value)}/></label>
+   <div className="flex flex-wrap gap-2"><Button type="button" disabled={!!busy} onClick={()=>void send()}>{busy==='enviando'?'Enviando…':'Enviar no chat'}</Button>
+    <Button type="button" variant="outline" disabled={!!busy} onClick={()=>setImg(null)}>Cancelar</Button></div></>}
+  {note&&<p role="status" className="text-sm">{note}</p>}
+ </div>
+}
+
+// Painel de retenção: quem precisa de atenção e quem merece elogio, com mensagem pronta para o chat do app.
+function RetentionRow({item}:{item:RetentionItem}){
+ const [open,setOpen]=useState(false),[text,setText]=useState(item.message),[busy,setBusy]=useState(false),[sent,setSent]=useState(false),[error,setError]=useState('')
+ async function send(){setBusy(true);setError('');try{await sendChat(await openChat(item.student_id),text);setSent(true);setOpen(false)}catch(err){setError(errorText(err,'Não foi possível enviar.'))}finally{setBusy(false)}}
+ const tone=item.reason==='recorde'?'bg-[#eef6dc] text-[#3f5a12]':item.reason==='dor'?'bg-red-50 text-[#b42318]':'bg-amber-50 text-amber-800'
+ return <li className="space-y-2 py-2">
+  <div className="flex flex-wrap items-center justify-between gap-2"><span><b>{item.name}</b> <span className={'ml-1 rounded-full px-2 py-0.5 text-xs font-bold '+tone}>{reasonLabels[item.reason]}</span><span className="block text-sm text-[#626274]">{item.detail}</span></span>
+   {sent?<span className="text-sm font-bold text-[#6a8a27]">✓ Mensagem enviada</span>:<Button type="button" variant="outline" onClick={()=>setOpen(v=>!v)}>{item.reason==='recorde'?'Parabenizar':'Mandar mensagem'}</Button>}</div>
+  {open&&<div className="space-y-2"><textarea aria-label={'Mensagem para '+item.name} className={field} rows={3} maxLength={2000} value={text} onChange={e=>setText(e.target.value)}/>
+   <div className="flex gap-2"><Button type="button" disabled={busy||!text.trim()} onClick={()=>void send()}>{busy?'Enviando…':'Enviar no chat do app'}</Button><Button type="button" variant="outline" onClick={()=>setOpen(false)}>Cancelar</Button></div></div>}
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+ </li>
+}
+export function RetentionPanel({owner,sessions}:{owner:string,sessions:Session[]}){
+ const [students,setStudents]=useState<RetentionStudent[]|null>(null),[error,setError]=useState('')
+ useEffect(()=>{let live=true;(async()=>{const all:RetentionStudent[]=[]
+   for(let page=1;page<=5;page++){const rows=await readParticipantLinks({id:owner,role:'profissional'},page);all.push(...rows.filter(r=>r.state==='active').map(r=>({student_id:r.student_id,name:r.participant_name,accepted_at:r.accepted_at})));if(rows.length<20)break}
+   if(live)setStudents(all)})().catch(err=>{if(live)setError(errorText(err,'Não foi possível carregar seus alunos.'))});return()=>{live=false}},[owner])
+ if(error)return <p role="alert">{error}</p>
+ if(!students)return <p role="status">Carregando seus alunos…</p>
+ if(!students.length)return null
+ const items=retentionList(students,sessions,todayInfo().iso),care=items.filter(i=>i.reason!=='recorde'),praise=items.filter(i=>i.reason==='recorde')
+ return <section className={card+' space-y-2'} aria-label="Retenção">
+  <h4 className="text-lg font-extrabold">Retenção: quem precisa de você hoje</h4>
+  {!items.length?<p className="text-sm text-[#626274]">Tudo em dia: nenhum aluno parado, com dor ou caindo de frequência. 👏</p>
+  :<>{care.length>0&&<ul className="divide-y divide-[#eeedf4]">{care.map(i=><RetentionRow key={i.student_id} item={i}/>)}</ul>}
+   {praise.length>0&&<><h5 className="pt-2 font-bold">Para elogiar 🏆</h5><ul className="divide-y divide-[#eeedf4]">{praise.map(i=><RetentionRow key={i.student_id} item={i}/>)}</ul></>}</>}
+  <p className="text-xs text-[#626274]">Dica: peça à Ísis "escreve uma mensagem para cada aluno parado" e envie no chat com um toque.</p>
+ </section>
+}
+
 // Profissional: o que os alunos fizeram (resumo de todos + lista do aluno escolhido).
 export function ProActivity({student,owner,only=false}:{student:string,owner:string,only?:boolean}){
  const [all,setAll]=useState<Session[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true)
@@ -76,11 +137,12 @@ export function ProActivity({student,owner,only=false}:{student:string,owner:str
  return <section className="space-y-3" aria-label="Acompanhamento">
   <h3 className="text-lg font-extrabold">{only?'O que este aluno fez':'O que seus alunos fizeram'}</h3>
   {error&&<p role="alert">{error}</p>}
+  {!only&&!loading&&<RetentionPanel owner={owner} sessions={all}/>}
   {only?null:loading?<p role="status">Carregando…</p>:!summary.length?<p className={card+' text-sm'}>Quando um aluno registrar um treino, ele aparece aqui: o que fez, a carga, o esforço e se sentiu dor.</p>:
    <ul className="flex gap-2 overflow-x-auto pb-1">{summary.map(s=><li key={s.student_id} className={card+' min-w-48 shrink-0 p-3 text-sm'+(s.pain?' border-amber-400':'')}>
     <p className="font-bold">{s.student_name}</p><p>{s.week} treino{s.week===1?'':'s'} em 7 dias</p><p className="text-[#626274]">Último: {dateLabel(s.last.done_on)}{s.last.done_on===today?' ✓':''}</p>
     {s.pain&&<p className="font-bold text-amber-700"><AlertTriangle aria-hidden="true" className="mr-1 inline h-4 w-4"/>Relatou dor</p>}</li>)}</ul>}
-  {!loading&&student&&mine.length>0&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Evolução deste aluno (gráficos)</summary><div className="mt-2"><Suspense fallback={<p role="status">Carregando…</p>}><EvolutionCharts sessions={mine}/></Suspense></div></details>}
+  {!loading&&student&&mine.length>0&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Evolução deste aluno (gráficos)</summary><div className="mt-2 space-y-3"><SendReport sessions={mine} student={student} studentName={mine[0].student_name}/><Suspense fallback={<p role="status">Carregando…</p>}><EvolutionCharts sessions={mine}/></Suspense></div></details>}
   {!loading&&student&&<><h4 className="font-bold">Registros deste aluno</h4>{mine.length?<div className="space-y-2">{mine.slice(0,20).map(s=><SessionCard key={s.session_id} session={s} history={mine}/>)}</div>:<p className="text-sm text-[#626274]">Este aluno ainda não registrou treinos.</p>}</>}
  </section>
 }

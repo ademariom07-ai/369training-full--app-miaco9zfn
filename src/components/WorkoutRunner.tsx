@@ -45,7 +45,7 @@ function SuggestionBox({sessions,name}:{sessions:Session[],name:string}){
 }
 
 // Treino guiado: um exercício por vez, séries marcadas uma a uma, descanso com cronômetro e registro no final.
-export default function WorkoutRunner({plan,day,sessions,onClose,onSaved}:{plan:string,day:TrainingDay,sessions:Session[],onClose:()=>void,onSaved:()=>void}){
+export default function WorkoutRunner({plan,day,sessions,coach=null,onClose,onSaved}:{plan:string,day:TrainingDay,sessions:Session[],coach?:string|null,onClose:()=>void,onSaved:()=>void}){
  const library=useExerciseLibrary()
  const items=day.items
  const [saved]=useState(()=>readSaved(plan,day.key,items.length,todayInfo().iso))
@@ -61,6 +61,7 @@ export default function WorkoutRunner({plan,day,sessions,onClose,onSaved}:{plan:
  const [restDone,setRestDone]=useState(false)
  const setRest=(next:{left:number,total:number,paused:boolean}|null|((r:{left:number,total:number,paused:boolean,endAt:number}|null)=>{left:number,total:number,paused:boolean}|null))=>setRestState(prev=>{const v=typeof next==='function'?next(prev):next;if(!v)return null;return {...v,endAt:Date.now()+v.left*1000}})
  const [sound,setSound]=useState(true),[finishing,setFinishing]=useState(false)
+ const [done_,setDone]=useState<{entries:SessionEntry[],minutes:number}|null>(null),[sharing,setSharing]=useState(''),[shareNote,setShareNote]=useState('')
  const [effort,setEffort]=useState(6),[pain,setPain]=useState(0),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const mode=modeOf(day.mode),cardio=mode!=='musculacao',info=trainingModes[mode]
  // Cronômetro geral do treino (todas as modalidades).
@@ -124,7 +125,7 @@ export default function WorkoutRunner({plan,day,sessions,onClose,onSaved}:{plan:
   const best=l.reduce((a,b)=>(parseKg(b.load)??-1)>(parseKg(a.load)??-1)?b:a,l[0])
   const out:SessionEntry={name:x.name,done:true,sets:l.length,reps:l[l.length-1].reps.slice(0,20),load:best.load.slice(0,40),log:l.slice(0,30).map(v=>({reps:v.reps.slice(0,20),load:v.load.slice(0,40)}))}
   const ef=efforts[i];if(ef!==null)out.effort=ef;if(notes[i].trim())out.note=notes[i].trim().slice(0,200);return out})}
- async function save(){setBusy(true);setError('');try{await saveRoutineSession({plan,day:day.key,date:todayInfo().iso,effort,pain,note,entries:entries()});clearSaved(plan,day.key);onSaved()}catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
+ async function save(){setBusy(true);setError('');try{const ents=entries();await saveRoutineSession({plan,day:day.key,date:todayInfo().iso,effort,pain,note,entries:ents});clearSaved(plan,day.key);setDone({entries:ents,minutes:Math.max(1,Math.round((Date.now()-startedAt)/60000))})}catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
  function leave(){if(doneSets===0){clearSaved(plan,day.key);onClose();return}
   if(window.confirm('Sair agora? O que você já fez fica guardado neste aparelho: abra o treino de novo hoje para continuar. Para mandar ao seu profissional, toque em "Finalizar treino" e salve.'))onClose()}
  function discard(){if(!window.confirm('Descartar este treino? As séries marcadas hoje serão apagadas deste aparelho.'))return;clearSaved(plan,day.key);onClose()}
@@ -140,6 +141,25 @@ export default function WorkoutRunner({plan,day,sessions,onClose,onSaved}:{plan:
    <Button type="button" variant="outline" aria-label="Sair do treino" onClick={leave}><X aria-hidden="true" className="h-4 w-4"/></Button></div></div>
  const progress=<div className="h-2 overflow-hidden rounded-full bg-[#eeedf4]" role="progressbar" aria-valuemin={0} aria-valuemax={totalSets} aria-valuenow={doneSets}><div className="h-full bg-[#a5ce41] transition-all" style={{width:`${totalSets?doneSets/totalSets*100:0}%`}}/></div>
 
+ // Treino salvo: cartão para os stories (gerado no aparelho, sem enviar nada a servidor).
+ if(done_){const today=todayInfo().iso,ents=done_.entries
+  const weekCount=1+new Set(sessions.filter(s=>s.done_on<=today&&Date.parse(s.done_on)>=Date.parse(today)-6*86400000&&!(s.plan_id===plan&&s.day_key===day.key&&s.done_on===today)).map(s=>s.plan_id+s.day_key+s.done_on)).size
+  const recs=newRecords(sessions,ents,{plan,day:day.key,date:today})
+  async function share(){setSharing('gerando');setShareNote('')
+   try{const {workoutStoryImage,shareOrDownload}=await import('@/lib/shareImages')
+    const [,m,d]=today.split('-')
+    const blob=await workoutStoryImage({dayName:day.name,date:`${d}/${m}`,minutes:done_.minutes,doneSets:ents.reduce((n,e)=>n+(e.done?e.log?.length??e.sets??0:0),0),exercises:ents.filter(e=>e.done).length,volumeKg:sessionVolume(ents),
+     records:recs.map(r=>({name:r.name,text:r.kind==='carga'?`${formatKg(r.value)} kg`:`volume ${formatKg(r.value)} kg`})),weekCount,coach,cardio})
+    const how=await shareOrDownload(blob,`treino-369-${today}.png`,'Treino concluído no 369 WELLNESS 💪')
+    setShareNote(how==='baixado'?'Imagem salva no aparelho. Abra o Instagram e poste nos stories.':how==='compartilhado'?'Pronto! 🔥':'')}
+   catch(err){setShareNote(errorText(err,'Não foi possível gerar a imagem.'))}finally{setSharing('')}}
+  return <section className={card+' space-y-4 border-[#a5ce41] text-center'} aria-label="Treino salvo">
+   <p className="text-3xl">🎉</p><p className="text-xl font-extrabold">Treino salvo!{coach?` ${coach} já pode ver.`:''}</p>
+   <p className="text-[#45445f]">Mostre para os amigos: gere o cartão do treino e poste nos stories.</p>
+   <div className="flex flex-wrap justify-center gap-2"><Button type="button" className="!bg-[#a5ce41] !text-[#33325a]" disabled={!!sharing} onClick={()=>void share()}>{sharing?'Gerando…':'📸 Compartilhar nos stories'}</Button>
+    <Button type="button" variant="outline" onClick={onSaved}>Concluir</Button></div>
+   {shareNote&&<p role="status" className="text-sm">{shareNote}</p>}
+  </section>}
  if(finishing){const ents=entries(),count=ents.filter(e=>e.done).length,volume=sessionVolume(ents),records=newRecords(sessions,ents,{plan,day:day.key,date:todayInfo().iso})
   return <section className={card+' space-y-4 border-[#a5ce41]'} aria-label="Treino concluído">{header}{progress}
    <p className="text-xl font-extrabold">{count===items.length?'Parabéns! Treino do dia concluído! 🔥':`Treino finalizado: ${count} de ${items.length} ${cardio?'etapas':'exercícios'}.`} <span className="block text-base font-semibold text-[#626274]">Tempo total: {fmt(Math.floor((now-startedAt)/1000))}</span></p>

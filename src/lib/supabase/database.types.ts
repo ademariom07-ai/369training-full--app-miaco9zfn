@@ -922,7 +922,11 @@ export type Database = {
       }
       read_chat: {
         Args: { p_thread: string; p_after: number }
-        Returns: { message_id: number; mine: boolean; sender_label: string; body: string; created_at: string }[]
+        Returns: { message_id: number; mine: boolean; sender_label: string; body: string; created_at: string; attachment_kind: string | null; attachment_path: string | null; attachment_seconds: number | null }[]
+      }
+      send_chat_attachment: {
+        Args: { p_thread: string; p_path: string; p_kind: string; p_seconds: number | null; p_caption: string | null }
+        Returns: number
       }
       send_chat_message: {
         Args: { p_thread: string; p_body: string }

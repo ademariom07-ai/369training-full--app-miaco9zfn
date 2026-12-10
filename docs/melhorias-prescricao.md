@@ -60,7 +60,7 @@ Faltam: formulário de check-in agendado automático; cobrança recorrente autom
 
 ## Ordem de execução proposta (09/12/2026)
 1. [feito, SQL 69] Registro completo do treino (áudio 4): cada série gravada na hora, esforço e observação por exercício, volume e recordes. Base de dados para a Ísis, gráficos, stories e retenção.
-2. Relacionamento (áudio 6): cartão para stories; enviar gráfico no chat; áudio no chat; painel de retenção com alunos do app (a Ísis já aponta sumidos no CRM: estender aos alunos e mandar pelo chat do app, não WhatsApp).
+2. [feito, SQL 70] Relacionamento (áudio 6): cartão para stories; enviar gráfico no chat; áudio no chat; painel de retenção com alunos do app (a Ísis já aponta sumidos no CRM: estender aos alunos e mandar pelo chat do app, não WhatsApp).
 3. "Meu jeito de prescrever" + prescrição completa (áudios 1 e 6): Minha academia salva, objetivos técnicos, divisão A–F, ênfase muscular; Ísis e routine-ai passam a seguir as regras e modelos do profissional; arrastar para reordenar.
 4. Periodização em semanas (áudios 1 e 2): plano com várias semanas; aluno vê a semana atual; Ísis ajusta a próxima semana pelos registros.
 5. Corrida (áudios 3 e 2): testes → VO2 máx, VAM, zonas (cálculo sem IA) → plano de corrida com ritmos.

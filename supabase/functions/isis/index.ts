@@ -25,7 +25,7 @@ const DAY_NAMES: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
 const TRAINING_AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais']
 const AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais', 'nutricao', 'psicologia'] as const
-const ACTION_TYPES = ['criar', 'alterar', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento', 'crm_retorno', 'crm_situacao', 'crm_registro', 'crm_mensagem'] as const
+const ACTION_TYPES = ['criar', 'alterar', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento', 'crm_retorno', 'crm_situacao', 'crm_registro', 'crm_mensagem', 'aluno_mensagem'] as const
 const CRM_STATUS = ['novo', 'em_contato', 'ativo', 'inativo'] as const
 const limitEnv = Number(Deno.env.get('ISIS_LIMIT_PRO'))
 const LIMIT = Number.isInteger(limitEnv) && limitEnv >= 1 && limitEnv <= 500 ? limitEnv : 60
@@ -122,7 +122,8 @@ Ações (campo "actions"; preencha todos os campos, usando vazio/0/[] no que nã
 ${prescribes ? `- "criar": monta um plano novo (rascunho) para o aluno. kind = "${area === 'nutricao' ? 'dieta' : 'treino'}". Preencha title, notes e ${area === 'nutricao' ? '"meals"' : '"days"'}.
 - "alterar": muda o RASCUNHO atual do aluno. Devolva o plano COMPLETO já com as mudanças (não só a parte alterada). Se não há rascunho, use "criar" partindo do publicado.
 - "enviar": publica o rascunho atual para o aluno. SOMENTE quando o profissional disser claramente para enviar/confirmar/publicar. Deixe title, notes, days e meals vazios.
-` : ''}- "agendar", "liberar_dia", "cancelar_agendamento": como descrito acima.${crm ? '\n- "crm_mensagem", "crm_retorno", "crm_situacao", "crm_registro": como descrito no CRM. Use "contact" = 0 nas outras ações e "status" vazio.' : ''}
+` : ''}- "agendar", "liberar_dia", "cancelar_agendamento": como descrito acima.
+- "aluno_mensagem": escreve uma mensagem pronta para o aluno "student" (número da lista de alunos ativos) em "note" (até 600 caracteres, tom do profissional, primeiro nome, sem prometer resultado). Use para retenção: aluno parado, com dor, frequência caindo, recorde para elogiar, lembrete de treino. Baseie-se nos relatórios (datas, cargas, recados). Você só prepara: o profissional confere e envia no chat do app com um toque. Pode preparar uma para cada aluno pedido. Prefira esta ação (e não "crm_mensagem") para alunos da lista.${crm ? '\n- "crm_mensagem", "crm_retorno", "crm_situacao", "crm_registro": como descrito no CRM. Use "contact" = 0 nas outras ações e "status" vazio.' : ''}
 - Pode haver várias ações numa resposta. Sem pedido de mudança, actions = [].
 ${area === 'nutricao' ? `
 Regras das dietas: horários coerentes com a rotina (pergunte se não souber); quantidades em medidas caseiras e gramas quando útil; 1 a 2 substituições por item em "subs"; em "notes" do plano, hidratação e orientações gerais.` : prescribes ? `
@@ -395,6 +396,13 @@ Deno.serve(async (req) => {
     if (!(ACTION_TYPES as readonly string[]).includes(type)) continue
     const s = students[Number(a.student) - 1]
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(a.date)) ? String(a.date) : ''
+    // Mensagem pronta para um aluno do app (o envio é do profissional, no chat).
+    if (type === 'aluno_mensagem') {
+      const text = clip(a.note, 600)
+      if (!s || !text) { results.push({ type, student_id: s?.id ?? null, student_name: s?.name ?? 'Aluno', plan_id: null, status: 'erro', error: s ? 'Mensagem vazia.' : 'Aluno não encontrado.' }); continue }
+      results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'mensagem', message: text, whatsapp: null })
+      continue
+    }
     // CRM
     if (type.startsWith('crm_')) {
       const c = crmOn ? contacts[Number(a.contact) - 1] : undefined

@@ -33,7 +33,7 @@ function AgendaResult({result}:{result:IsisResult}){
 export function CrmResult({result,canChat=false,onChat}:{result:IsisResult,canChat?:boolean,onChat?:(id:string)=>void}){
  const [text,setText]=useState(result.message||''),[copied,setCopied]=useState(false),[sent,setSent]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  if(result.status==='erro')return <p className={card+' border-amber-300 bg-amber-50 text-sm'}><b>{result.student_name}:</b> {result.error||'não foi possível concluir.'}</p>
- if(result.type!=='crm_mensagem')return <p className={card+' border-[#a5ce41] text-sm'}><b>✓ CRM</b> · {result.student_name} · {result.summary}</p>
+ if(result.type!=='crm_mensagem'&&result.type!=='aluno_mensagem')return <p className={card+' border-[#a5ce41] text-sm'}><b>✓ CRM</b> · {result.student_name} · {result.summary}</p>
  const body=text.trim()
  // O link do WhatsApp acompanha o texto revisado pelo profissional.
  const wa=result.whatsapp&&body?result.whatsapp.split('?')[0]+'?text='+encodeURIComponent(body):null
@@ -91,7 +91,7 @@ const intro:Record<string,string>={
 }
 function suggestionsFor(area:string,first?:string){
  const who=first||'meu aluno'
- const agenda=['Libera sábado das 8h às 12h.','Organiza minha agenda da semana: o que você sugere?','Quem do meu CRM está sumido? Escreve uma mensagem para cada um.','Quais retornos e aniversários tenho esta semana?']
+ const agenda=['Escreve uma mensagem para cada aluno parado ou com dor, para eu mandar no chat.','Libera sábado das 8h às 12h.','Organiza minha agenda da semana: o que você sugere?','Quem do meu CRM está sumido? Escreve uma mensagem para cada um.','Quais retornos e aniversários tenho esta semana?']
  if(area==='nutricao')return [`Monta a dieta de ${who} com 5 refeições. Usa os registros de treino dele(a).`,'O que o Radar 369 trouxe de novo em nutrição?',`Agenda ${who} na quinta às 8h.`,...agenda]
  if(area==='psicologia')return ['Quem está parado ou desmotivado nos treinos?',`Escreve uma mensagem de acompanhamento para ${who}.`,'Ideias de conteúdo sobre ansiedade e exercício (use o Radar).',...agenda]
  if(area==='fisioterapia')return [`Monta o programa de exercícios de ${who} para a dor lombar relatada.`,'Algum aluno relatou dor? O que você sugere ajustar?','O que o Radar 369 trouxe de novo em fisioterapia?',...agenda]
