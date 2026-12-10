@@ -1,5 +1,5 @@
 import type {Session} from './supabase/routines'
-import {newRecords} from './evolution'
+import {formatKg,newRecords} from './evolution'
 
 // Painel de retenção do profissional: quem precisa de atenção (dor, parado, nunca treinou, frequência caindo)
 // e quem merece um elogio (recorde na semana), cada um com uma mensagem pronta para o chat do app.
@@ -31,8 +31,8 @@ export function retentionList(students:RetentionStudent[],sessions:Session[],tod
   if(prev21>=4&&last7<prev21/3*0.5){out.push({...base,reason:'caindo',priority:3,detail:`${last7} treino(s) nesta semana; antes a média era ${(prev21/3).toFixed(1).replace('.',',')}`,
    message:`Oi, ${first}! Notei que a semana está mais corrida. Quer que eu deixe o treino mais curto por uns dias para você não perder o ritmo?`});continue}
   const recentRecords=mine.filter(s=>days(s.done_on,today)<=6).flatMap(s=>newRecords(mine.filter(h=>h.done_on<s.done_on),s.entries).filter(r=>r.kind==='carga'))
-  if(recentRecords.length){const r=recentRecords[0];out.push({...base,reason:'recorde',priority:5,detail:`Recorde: ${r.name} com ${r.value} kg (antes ${r.before} kg)`,
-   message:`Parabéns, ${first}! 🏆 Novo recorde no ${r.name}: ${r.value} kg. Esse é o resultado da sua constância. Bora pra cima!`})}
+  if(recentRecords.length){const r=recentRecords[0];out.push({...base,reason:'recorde',priority:5,detail:`Recorde: ${r.name} com ${formatKg(r.value)} kg (antes ${formatKg(r.before)} kg)`,
+   message:`Parabéns, ${first}! 🏆 Novo recorde no ${r.name}: ${formatKg(r.value)} kg. Esse é o resultado da sua constância. Bora pra cima!`})}
  }
  return out.sort((a,b)=>a.priority-b.priority||a.name.localeCompare(b.name))
 }
