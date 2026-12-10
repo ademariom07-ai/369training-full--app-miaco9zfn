@@ -4,6 +4,8 @@ const WorkoutRunner=lazy(()=>import('@/components/WorkoutRunner'))
 const ProBody=lazy(()=>import('@/components/BodyProgress').then(m=>({default:m.ProBody})))
 import {Apple,ArrowDown,ArrowUp,CheckCircle2,Circle,Dumbbell,GripVertical,LineChart as ChartIcon,Plus,Sparkles,Trash2} from 'lucide-react'
 import {canMoveItem,moveItem,type Spot} from '@/lib/routineMove'
+import {applyWeek,currentWeek,type Weeks} from '@/lib/periodization'
+import {WeekBanner,WeeksEditor} from '@/components/WeeksEditor'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {YoutubePlayer} from '@/components/VideoFeed'
@@ -37,9 +39,12 @@ export function RoutineDisplay({routine,logs,canLog,onToggle,logSlot}:{routine:R
    {canLog&&onToggle&&<Button type="button" onClick={()=>onToggle('todos',!doneToday('todos'))} className={doneToday('todos')?'bg-[#a5ce41] text-[#33325a]':''}>{doneToday('todos')?'✓ Segui a dieta hoje':'Marcar: segui a dieta hoje'}</Button>}
    <p className="text-sm text-[#626274]">Dias seguidos nos últimos 7 dias: {weekCount}</p>
   </div>}
- const days=trainingDays
- const day=days.find(d=>d.key===open)
+ const days=trainingDays,weeks='days' in routine.structure?routine.structure.weeks:undefined
+ // Periodização: a ficha do dia já vem com as séries e repetições da semana atual.
+ const week=weeks?currentWeek(weeks,today.iso).week:undefined
+ const raw=days.find(d=>d.key===open),day=raw&&applyWeek(raw,week)
  return <div className="space-y-3">
+  {weeks&&<WeekBanner weeks={weeks}/>}
   {routine.notes&&<p className={card}>{routine.notes}</p>}
   <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Dias da semana">{dayKeys.map(k=>{const has=days.find(d=>d.key===k)
    return <button key={k} type="button" role="tab" aria-selected={open===k} disabled={!has} onClick={()=>setOpen(k)} className={'min-h-11 min-w-14 shrink-0 rounded-[8px_16px_8px_16px] border px-2 text-sm font-bold '+(open===k?'border-[#33325a] bg-[#33325a] text-[#f7f6f2]':has?'border-[#a5ce41] bg-white':'border-[#eeedf4] bg-[#f7f6f2] text-[#b0b0bb]')}>
@@ -110,11 +115,12 @@ const field='mt-1 block w-full rounded-md border p-2 text-sm'
 export function RoutineEditor({student,kind,source='profissional',initial,onDone,onCancel,mode:startMode='musculacao'}:{student:string,kind:Kind,source?:Source,initial?:Routine|{title:string,notes:string|null,structure:Structure},onDone:()=>void,onCancel:()=>void,mode?:TrainingMode}){
  const [title,setTitle]=useState(initial?.title||''),[notes,setNotes]=useState(initial?.notes||'')
  const [days,setDays]=useState<TrainingDay[]>(initial&&'days' in initial.structure?initial.structure.days:[startMode==='musculacao'?{key:'seg',name:'Treino A',items:[emptyExercise()]}:{key:'seg',name:trainingModes[startMode].label,items:[emptyItem(startMode)],mode:startMode}])
+ const [weeks,setWeeks]=useState<Weeks|null>(initial&&'days' in initial.structure?initial.structure.weeks??null:null)
  const [meals,setMeals]=useState<Meal[]>(initial&&'meals' in initial.structure?initial.structure.meals:[{...emptyMeal(),name:'Café da manhã',time:'07:00'}])
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),library=useExerciseLibrary()
  const id=initial&&'plan_id' in initial?initial.plan_id:null
  async function save(publish:boolean){setBusy(true);setError('')
-  try{const saved=await saveRoutine({id,student,kind,source:initial&&'source' in initial?initial.source:source,title,notes,structure:kind==='treino'?{days}:{meals}});if(publish)await publishRoutine(saved);onDone()}
+  try{const saved=await saveRoutine({id,student,kind,source:initial&&'source' in initial?initial.source:source,title,notes,structure:kind==='treino'?(weeks?{days,weeks}:{days}):{meals}});if(publish)await publishRoutine(saved);onDone()}
   catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
  const updDay=(i:number,patch:Partial<TrainingDay>)=>setDays(d=>d.map((x,j)=>j===i?{...x,...patch}:x))
  const updEx=(i:number,k:number,patch:Partial<Exercise>)=>updDay(i,{items:days[i].items.map((x,j)=>j===k?{...x,...patch}:x)})
@@ -197,7 +203,8 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
    {modeOf(d.mode)!=='musculacao'&&canDictate()&&<p className="text-xs text-[#626274]">Ex.: {trainingModes[modeOf(d.mode)].voiceHint}. Vários: diga “próximo” entre eles.</p>}
    {voiceNote?.day===i&&<p role="status" className="text-sm text-[#33325a]">{voiceNote.text}</p>}
   </fieldset>)}
-  {free.length>0&&<Button type="button" variant="outline" onClick={()=>setDays(d=>{const m=modeOf(d[d.length-1]?.mode);return [...d,m==='musculacao'?{key:free[0],name:'Treino '+String.fromCharCode(65+d.length),items:[emptyExercise()]}:{key:free[0],name:trainingModes[m].label,items:[emptyItem(m)],mode:m}]})}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Adicionar dia</Button>}</>
+  {free.length>0&&<Button type="button" variant="outline" onClick={()=>setDays(d=>{const m=modeOf(d[d.length-1]?.mode);return [...d,m==='musculacao'?{key:free[0],name:'Treino '+String.fromCharCode(65+d.length),items:[emptyExercise()]}:{key:free[0],name:trainingModes[m].label,items:[emptyItem(m)],mode:m}]})}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Adicionar dia</Button>}
+  <WeeksEditor value={weeks} onChange={setWeeks}/></>
   :<>{meals.map((m,i)=><fieldset key={i} className={card+' space-y-3'}>
    <div className="flex flex-wrap items-end gap-2"><label className="flex-1 text-sm">Refeição<span className="flex gap-2"><Input maxLength={60} value={m.name} onChange={e=>updMeal(i,{name:e.target.value})} placeholder="Almoço"/><VoiceButton label="Ditar a refeição" onText={said=>updMeal(i,{name:said.slice(0,60)})}/></span></label>
     <label className="text-sm">Horário<Input type="time" value={m.time??''} onChange={e=>updMeal(i,{time:e.target.value||null})}/></label>

@@ -6,7 +6,7 @@ import type {DayKey,Kind} from './routines'
 
 // Chama a Edge Function "routine-ai" (Claude). O plano volta como rascunho no banco.
 type Client=SupabaseClient<Database>
-export type AiAnswers={goal:string,level:string,days:DayKey[],minutes:number,place:string,equipment:string,limitations:string,meals_per_day?:number,avoid_foods?:string,restrictions?:string,parq?:boolean[],split?:string,emphasis?:string[],use_style?:boolean}
+export type AiAnswers={goal:string,level:string,days:DayKey[],minutes:number,place:string,equipment:string,limitations:string,meals_per_day?:number,avoid_foods?:string,restrictions?:string,parq?:boolean[],split?:string,emphasis?:string[],use_style?:boolean,weeks?:number,period_model?:string}
 export const parqQuestions=[
  'Algum médico já disse que você tem problema no coração e que só deve fazer atividade física com orientação dele?',
  'Você sente dor no peito quando faz atividade física?',

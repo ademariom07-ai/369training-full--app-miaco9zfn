@@ -8,6 +8,7 @@ import {archiveRoutine,dayKeys,dayShort,listRoutines,publishRoutine,type DayKey,
 import {goals} from '@/lib/supabase/onboarding'
 import {MUSCLE_GROUPS,SPLITS,TECH_GOALS,emptyStyle,hasStyle,readStyle,saveGyms,splitRotation,splitSize,type PrescriptionStyle,type SplitKey} from '@/lib/supabase/prescriptionStyle'
 import PrescriptionStyleEditor from '@/components/PrescriptionStyleEditor'
+import {PERIOD_MODELS} from '@/lib/periodization'
 import type {ParticipantLink} from '@/lib/supabase/participantLinks'
 
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
@@ -22,7 +23,7 @@ export default function AiRoutine({owner,role,links,initialStudent,onOpenPlans}:
  useEffect(()=>{if(role==='aluno'){if(student!==owner)setStudent(owner);return}
   if(!students.some(st=>st.student_id===student)){const next=students.find(st=>st.student_id===initialStudent)??students[0];if(next)setStudent(next.student_id)}},[role,owner,student,students,initialStudent])
  const [kind,setKind]=useState<Kind>('treino')
- const [a,setA]=useState<AiAnswers>({goal:'Saúde e bem-estar',level:'Iniciante',days:['seg','qua','sex'],minutes:45,place:'Academia',equipment:'',limitations:'',meals_per_day:5,avoid_foods:'',restrictions:'',parq:Array(7).fill(false),split:'auto',emphasis:[],use_style:true})
+ const [a,setA]=useState<AiAnswers>({goal:'Saúde e bem-estar',level:'Iniciante',days:['seg','qua','sex'],minutes:45,place:'Academia',equipment:'',limitations:'',meals_per_day:5,avoid_foods:'',restrictions:'',parq:Array(7).fill(false),split:'auto',emphasis:[],use_style:true,weeks:0,period_model:'linear'})
  // "Meu jeito de prescrever" e "Minha academia" (SQL 71). Sem o SQL aplicado, o formulário funciona como antes.
  const [style,setStyle]=useState<PrescriptionStyle>(emptyStyle),[styleOpen,setStyleOpen]=useState(false),[gymName,setGymName]=useState<string|null>(null),[equipKey,setEquipKey]=useState(0),[gymNote,setGymNote]=useState('')
  useEffect(()=>{readStyle().then(setStyle).catch(()=>{})},[owner])
@@ -82,6 +83,11 @@ export default function AiRoutine({owner,role,links,initialStudent,onOpenPlans}:
      {split!=='auto'&&!needDays&&<span className="mt-1 block text-xs font-normal text-[#626274]">{splitRotation(split,a.days).map(r=>`${dayShort[r.day as DayKey]}: ${r.letter}`).join(' · ')}</span>}
      {needDays&&<span role="alert" className="mt-1 block text-xs font-semibold text-[#9a3b1f]">Escolha pelo menos {split.length} dias para a divisão {split}.</span>}</label>
     <fieldset><legend className="font-semibold">Ênfase muscular <span className="font-normal text-[#626274]">(opcional)</span></legend><div className="mt-1 flex flex-wrap gap-1.5">{MUSCLE_GROUPS.map(m=>{const on=a.emphasis!.includes(m);return <button key={m} type="button" aria-pressed={on} onClick={()=>set('emphasis',on?a.emphasis!.filter(x=>x!==m):[...a.emphasis!,m])} className={'min-h-9 rounded-[8px_16px_8px_16px] border px-2.5 text-xs font-semibold '+(on?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white text-[#33325a]')}>{m}</button>})}</div></fieldset>
+   </div>
+   <div className="grid gap-3 sm:grid-cols-2">
+    <label className="font-semibold">Periodização<select className={field} value={a.weeks||0} onChange={e=>set('weeks',Number(e.target.value))}><option value={0}>Sem semanas (treino fixo)</option>{[4,6,8,12,16].map(n=><option key={n} value={n}>{n} semanas</option>)}</select></label>
+    {(a.weeks||0)>0&&<label className="font-semibold">Modelo de periodização<select className={field} value={a.period_model} onChange={e=>set('period_model',e.target.value)}>{PERIOD_MODELS.filter(m=>m.key!=='livre').map(m=><option key={m.key} value={m.key}>{m.label}</option>)}</select>
+     <span className="mt-1 block text-xs font-normal text-[#626274]">{PERIOD_MODELS.find(m=>m.key===a.period_model)?.hint} Começa na próxima segunda; você ajusta cada semana depois.</span></label>}
    </div>
    <div className={card+' space-y-2 bg-[#f9f9fb]'}>
     {style.gyms.length>0&&<label className="block font-semibold">Minha academia<select className={field} value="" onChange={e=>pickGym(e.target.value)}><option value="">Usar os equipamentos de…</option>{style.gyms.map(g=><option key={g.name} value={g.name}>{g.name}</option>)}</select></label>}

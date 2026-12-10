@@ -9,7 +9,7 @@ export const ASSISTANT_NAME='Ísis'
 export const FUNCTION_NAME='Isis'
 type Client=SupabaseClient<Database>
 export type IsisMessage={role:'user'|'assistant',content:string}
-export type IsisResult={type:'criar'|'alterar'|'enviar'|'agendar'|'liberar_dia'|'cancelar_agendamento'|'crm_retorno'|'crm_situacao'|'crm_registro'|'crm_mensagem'|'aluno_mensagem',student_id:string|null,student_name:string,plan_id:string|null,status:string,kind?:'treino'|'dieta',summary?:string,error?:string,
+export type IsisResult={type:'criar'|'alterar'|'ajustar_semana'|'enviar'|'agendar'|'liberar_dia'|'cancelar_agendamento'|'crm_retorno'|'crm_situacao'|'crm_registro'|'crm_mensagem'|'aluno_mensagem',student_id:string|null,student_name:string,plan_id:string|null,status:string,kind?:'treino'|'dieta',summary?:string,error?:string,
  contact_id?:string,message?:string,whatsapp?:string|null}
 export const AGENDA_ACTIONS=['agendar','liberar_dia','cancelar_agendamento']
 // aluno_mensagem: mensagem pronta para um aluno do app (o profissional confere e envia no chat). Usa o mesmo cartão das mensagens do CRM.
@@ -22,7 +22,7 @@ export function parseIsisResponse(data:unknown):{reply:string,results:IsisResult
  const results=(Array.isArray(d.results)?d.results:[]).slice(0,8).flatMap((r:Record<string,unknown>):IsisResult[]=>{
   if(!r)return []
   const agenda=AGENDA_ACTIONS.includes(String(r.type))||CRM_ACTIONS.includes(String(r.type))
-  if(!agenda&&(!['criar','alterar','enviar'].includes(String(r.type))||!uuid.test(String(r.student_id))))return []
+  if(!agenda&&(!['criar','alterar','ajustar_semana','enviar'].includes(String(r.type))||!uuid.test(String(r.student_id))))return []
   return [{type:r.type as IsisResult['type'],student_id:uuid.test(String(r.student_id))?String(r.student_id):null,student_name:typeof r.student_name==='string'?r.student_name.slice(0,80):'Aluno',
    plan_id:typeof r.plan_id==='string'&&uuid.test(r.plan_id)?r.plan_id:null,status:typeof r.status==='string'?r.status:'erro',kind:(r.kind==='dieta'?'dieta':r.kind==='treino'?'treino':undefined) as IsisResult['kind'],
    summary:typeof r.summary==='string'?r.summary.slice(0,160):undefined,error:typeof r.error==='string'?r.error.slice(0,200):undefined,

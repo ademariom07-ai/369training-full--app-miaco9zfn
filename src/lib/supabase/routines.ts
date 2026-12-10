@@ -7,6 +7,7 @@ import {youtubeVideoId} from './videoFeed'
 // Treino e dieta estruturados (migração 20261120120000).
 type Client=SupabaseClient<Database>
 import {modeOf,trainingModes,type TrainingMode} from '@/lib/trainingModes'
+import {cleanWeeks,type Weeks} from '@/lib/periodization'
 export const dayKeys=['seg','ter','qua','qui','sex','sab','dom'] as const
 export type DayKey=typeof dayKeys[number]
 export const dayLabels:Record<DayKey,string>={seg:'Segunda',ter:'Terça',qua:'Quarta',qui:'Quinta',sex:'Sexta',sab:'Sábado',dom:'Domingo'}
@@ -17,7 +18,7 @@ export type MealItem={food:string,qty:string,notes:string,subs:string}
 export type Meal={name:string,time:string|null,items:MealItem[]}
 export type Kind='treino'|'dieta'
 export type Source='profissional'|'ia_profissional'|'ia_aluno'
-export type Structure={days:TrainingDay[]}|{meals:Meal[]}
+export type Structure={days:TrainingDay[],weeks?:Weeks}|{meals:Meal[]}
 export type Routine={plan_id:string,student_id:string,student_name:string,author_id:string,author_name:string,kind:Kind,source:Source,status:'rascunho'|'revisao'|'publicado',title:string,notes:string|null,structure:Structure,updated_at:string,published_at:string|null,mine:boolean,can_review:boolean}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const known=['Registro inválido: confira os campos.','Limite diário de registros atingido.','Data inválida.','Dia inválido.','Plano inválido: confira os campos.','Dieta só pode ser prescrita por nutricionista.','Treino só pode ser prescrito por profissional de educação física, fisioterapia ou artes marciais.','Plano disponível só para alunos com acompanhamento ativo com você.','Limite diário de planos atingido.','O aluno pode criar só treino sugerido pela IA.']
@@ -43,7 +44,8 @@ export function normalizeStructure(kind:Kind,input:Structure):Structure{
   if(!days.length)throw Error('Inclua pelo menos um dia de treino.')
   if(days.length>7||new Set(days.map(d=>d.key)).size!==days.length)throw Error('Cada dia da semana só pode aparecer uma vez.')
   for(const d of days){if(!d.name)throw Error(`Dê um nome ao treino de ${dayLabels[d.key]} (ex.: Treino A).`);if(!d.items.length||d.items.length>15)throw Error(`${dayLabels[d.key]}: inclua de 1 a 15 exercícios.`)}
-  return{days}}
+  const weeks=cleanWeeks('days' in input?input.weeks:undefined)
+  return weeks?{days,weeks}:{days}}
  const meals=('meals' in input?input.meals:[]).map(m=>({name:s(m.name,60),time:m.time&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(m.time)?m.time:null,items:m.items.filter(i=>s(i.food,80)).map(i=>({food:s(i.food,80),qty:s(i.qty,40),notes:s(i.notes,200),subs:s(i.subs,200)}))}))
  if(!meals.length||meals.length>8)throw Error('Inclua de 1 a 8 refeições.')
  for(const m of meals){if(!m.name)throw Error('Dê um nome a cada refeição.');if(!m.items.length||m.items.length>15)throw Error(`${m.name}: inclua de 1 a 15 alimentos.`)}

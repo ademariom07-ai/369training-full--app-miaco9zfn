@@ -25,7 +25,7 @@ const DAY_NAMES: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
 const TRAINING_AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais']
 const AREAS = ['educacao_fisica', 'fisioterapia', 'artes_marciais', 'nutricao', 'psicologia'] as const
-const ACTION_TYPES = ['criar', 'alterar', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento', 'crm_retorno', 'crm_situacao', 'crm_registro', 'crm_mensagem', 'aluno_mensagem'] as const
+const ACTION_TYPES = ['criar', 'alterar', 'ajustar_semana', 'enviar', 'agendar', 'liberar_dia', 'cancelar_agendamento', 'crm_retorno', 'crm_situacao', 'crm_registro', 'crm_mensagem', 'aluno_mensagem'] as const
 const CRM_STATUS = ['novo', 'em_contato', 'ativo', 'inativo'] as const
 const limitEnv = Number(Deno.env.get('ISIS_LIMIT_PRO'))
 const LIMIT = Number.isInteger(limitEnv) && limitEnv >= 1 && limitEnv <= 500 ? limitEnv : 60
@@ -63,13 +63,14 @@ const outputSchema = {
     reply: { type: 'string' },
     actions: { type: 'array', items: {
       type: 'object', additionalProperties: false,
-      required: ['type', 'student', 'kind', 'title', 'notes', 'days', 'meals', 'service', 'date', 'hour', 'hours', 'appointment', 'note', 'contact', 'status'],
+      required: ['type', 'student', 'kind', 'title', 'notes', 'days', 'meals', 'service', 'date', 'hour', 'hours', 'appointment', 'note', 'contact', 'status', 'week', 'week_phase', 'week_sets', 'week_reps', 'week_load'],
       properties: {
         type: { type: 'string', enum: [...ACTION_TYPES] }, student: { type: 'integer' }, kind: { type: 'string', enum: ['treino', 'dieta', ''] },
         title: { type: 'string' }, notes: { type: 'string' }, days: { type: 'array', items: daySchema }, meals: { type: 'array', items: mealSchema },
         service: { type: 'integer' }, date: { type: 'string' }, hour: { type: 'integer' }, hours: { type: 'array', items: { type: 'integer' } },
         appointment: { type: 'integer' }, note: { type: 'string' },
         contact: { type: 'integer' }, status: { type: 'string', enum: [...CRM_STATUS, ''] },
+        week: { type: 'integer' }, week_phase: { type: 'string' }, week_sets: { type: 'integer' }, week_reps: { type: 'string' }, week_load: { type: 'string' },
       },
     } },
   },
@@ -121,6 +122,7 @@ CRM: ${crm ? `você recebe os contatos do CRM do profissional (C1, C2…), com s
 Ações (campo "actions"; preencha todos os campos, usando vazio/0/[] no que não se aplica):
 ${prescribes ? `- "criar": monta um plano novo (rascunho) para o aluno. kind = "${area === 'nutricao' ? 'dieta' : 'treino'}". Preencha title, notes e ${area === 'nutricao' ? '"meals"' : '"days"'}.
 - "alterar": muda o RASCUNHO atual do aluno. Devolva o plano COMPLETO já com as mudanças (não só a parte alterada). Se não há rascunho, use "criar" partindo do publicado.
+- "ajustar_semana": muda UMA semana da periodização do treino do aluno (rascunho; se não houver, parte do publicado). "week" = número da semana; "week_phase", "week_sets" (-3 a +3 séries por exercício em relação à ficha; repita o valor atual se não mudar), "week_reps" e "week_load" (vazio mantém) e "note" (observação da semana). Use quando ele pedir para ajustar a próxima semana pelos registros: esforço alto ou dor → menos séries/carga; fez tudo com esforço baixo → progrida. Só para treinos que já têm semanas.
 - "enviar": publica o rascunho atual para o aluno. SOMENTE quando o profissional disser claramente para enviar/confirmar/publicar. Deixe title, notes, days e meals vazios.
 ` : ''}- "agendar", "liberar_dia", "cancelar_agendamento": como descrito acima.
 - "aluno_mensagem": escreve uma mensagem pronta para o aluno "student" (número da lista de alunos ativos) em "note" (até 600 caracteres, tom do profissional, primeiro nome, sem prometer resultado). Use para retenção: aluno parado, com dor, frequência caindo, recorde para elogiar, lembrete de treino. Baseie-se nos relatórios (datas, cargas, recados). Você só prepara: o profissional confere e envia no chat do app com um toque. Pode preparar uma para cada aluno pedido. Prefira esta ação (e não "crm_mensagem") para alunos da lista.${crm ? '\n- "crm_mensagem", "crm_retorno", "crm_situacao", "crm_registro": como descrito no CRM. Use "contact" = 0 nas outras ações e "status" vazio.' : ''}
@@ -129,6 +131,7 @@ ${area === 'nutricao' ? `
 Regras das dietas: horários coerentes com a rotina (pergunte se não souber); quantidades em medidas caseiras e gramas quando útil; 1 a 2 substituições por item em "subs"; em "notes" do plano, hidratação e orientações gerais.` : prescribes ? `
 Regras dos treinos:
 - Dias: se o profissional não disser, use os mesmos dias do plano publicado; se não houver, 3 dias (seg, qua, sex). Um treino por dia, com nome curto (ex.: "Treino A — pernas e glúteos"). 4 a 8 exercícios por dia, nunca mais de 10.
+- Periodização: quando o treino tem semanas, o contexto mostra a semana atual e a próxima. "criar" e "alterar" mantêm as semanas existentes. Para mudar uma semana use "ajustar_semana"; em "reply", diga o que mudou e por quê (cite os registros).
 - Divisão: se ele pedir A, AB, ABC… até ABCDEF ou full body, monte as fichas (Treino A, Treino B…) e distribua em rodízio pelos dias (ex.: ABC em 5 dias = A, B, C, A, B), repetindo a MESMA ficha (mesmo nome e exercícios) quando ela voltar. Ênfase muscular pedida: mais volume nesses grupos, sem abandonar o resto.
 - Se houver o bloco "MEU JEITO DE PRESCREVER", siga as regras, prefira os exercícios preferidos, NUNCA use os que ele não usa e copie o formato dos modelos dele. Se ele citar uma academia salva, use só os equipamentos dela. A segurança do aluno vem antes de qualquer regra.
 - Preencha "library" com o exercício da lista quando for o mesmo movimento (tem animação no app); prefira exercícios da lista. Deixe vazio quando nenhum servir.
@@ -157,11 +160,22 @@ export function styleBlock(r: StyleRow | null) {
 }
 
 type Msg = { role: 'user' | 'assistant'; content: string }
-type Plan = { plan_id: string; student_id: string; kind: string; status: string; title: string; notes: string | null; structure: { days?: { key: string; name: string; items: Record<string, unknown>[] }[]; meals?: { name: string; time?: string | null; items: Record<string, unknown>[] }[] }; mine: boolean; updated_at: string }
+type WeekRow = { phase: string; sets: number; reps: string; load: string; note: string }
+type Plan = { plan_id: string; student_id: string; kind: string; status: string; title: string; notes: string | null; structure: { weeks?: { start: string; model: string; list: WeekRow[] }; days?: { key: string; name: string; items: Record<string, unknown>[] }[]; meals?: { name: string; time?: string | null; items: Record<string, unknown>[] }[] }; mine: boolean; updated_at: string }
 type Session = { student_id: string; day_name: string | null; day_key: string; done_on: string; effort: number | null; pain: number; note: string | null; entries: { name: string; done: boolean; sets: number | null; reps: string; load: string; log?: { reps: string; load: string }[]; effort?: number | null; note?: string }[] }
 
 const mealText = (p: Plan, full: boolean) => (p.structure.meals || []).map((m) =>
   `  ${m.time ? m.time + ' ' : ''}${m.name}: ` + m.items.map((i) => `${i.food}${i.qty ? ` (${i.qty})` : ''}${full && i.subs ? ` [troca: ${clip(i.subs, 60)}]` : ''}`).join('; ')).join('\n')
+const weekLine = (w: WeekRow) => `${w.phase}${w.sets ? ` (${w.sets > 0 ? '+' : ''}${w.sets} séries)` : ''}${w.reps ? ` ${w.reps} reps` : ''}${w.load ? `, carga ${w.load}` : ''}${w.note ? ` [${clip(w.note, 80)}]` : ''}`
+// Semanas da periodização (SQL 72): semana atual e a lista curta.
+export function weeksText(p: Plan, today: string) {
+  const w = p.structure.weeks
+  if (!w || !Array.isArray(w.list) || !w.list.length) return ''
+  const diff = Math.floor((Date.parse(today + 'T12:00:00Z') - Date.parse(w.start + 'T12:00:00Z')) / 86400000)
+  const cur = diff < 0 ? 0 : Math.min(w.list.length - 1, Math.floor(diff / 7))
+  const state = diff < 0 ? `começa em ${dm(w.start)}` : Math.floor(diff / 7) >= w.list.length ? 'TERMINOU' : `semana atual ${cur + 1}`
+  return `  Periodização ${w.model}, ${w.list.length} semanas desde ${dm(w.start)} (${state}): ` + w.list.map((x, i) => `S${i + 1}${i === cur ? '*' : ''} ${weekLine(x)}`).join('; ')
+}
 const planText = (p: Plan, full: boolean) => p.kind === 'dieta' ? mealText(p, full) : (p.structure.days || []).map((d) =>
   `  ${DAY_NAMES[d.key] || d.key} — ${d.name}: ` + d.items.map((i) => full
     ? `${i.name} ${i.sets ?? ''}x${i.reps ?? ''}${i.load ? ` (${i.load})` : ''}${i.rest ? ` desc ${i.rest}` : ''}${i.notes ? ` [${clip(i.notes, 80)}]` : ''}`
@@ -385,7 +399,9 @@ Deno.serve(async (req) => {
   const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\n${crmOn ? 'CRM\n' + crmText(contacts, area, today) + '\n\n' : ''}${styleText}Alunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
     `${i + 1}. ${s.name}${s.goal ? ` — objetivo: ${s.goal}` : ''}`,
     planKind ? (s.published ? ` ${planKind === 'dieta' ? 'Dieta' : 'Treino'} publicado: "${s.published.title}"\n${planText(s.published, false)}` : ` Sem ${planKind} publicado.`) : '',
+    s.published ? weeksText(s.published, today) : '',
     planKind ? (s.draft ? ` RASCUNHO atual: "${s.draft.title}"${s.draft.notes ? ` (orientações: ${clip(s.draft.notes, 300)})` : ''}\n${planText(s.draft, true)}` : ' Sem rascunho.') : '',
+    s.draft ? weeksText(s.draft, today) : '',
     s.review ? ` Há um treino gerado pelo aluno com IA aguardando revisão: "${s.review.title}".` : '',
     evolutionText(s.history, today).text,
     s.sessions.length ? ` Últimos registros:\n${s.sessions.map(sessionText).join('\n')}` : '',
@@ -483,9 +499,29 @@ Deno.serve(async (req) => {
       results.push({ type, student_id: s.id, student_name: s.name, plan_id: target, kind: planKind, status: error ? 'erro' : String(data), error: error?.message })
       continue
     }
-    const structure = planKind === 'dieta' ? { meals: normalizeMeals(a.meals) } : { days: normalizeDays(a.days) }
-    if (!(planKind === 'dieta' ? structure.meals!.length : structure.days!.length)) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: planKind === 'dieta' ? 'Dieta vazia.' : 'Treino vazio.' }); continue }
+    // Ajusta uma semana da periodização (rascunho; sem rascunho, parte do publicado).
+    if (type === 'ajustar_semana') {
+      const base = s.draft || s.published, w = base?.structure.weeks, n = Number(a.week)
+      if (planKind !== 'treino' || !base || !w || !Array.isArray(w.list) || !w.list.length) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: 'Este treino não tem semanas. Monte a periodização no editor do treino.' }); continue }
+      if (!Number.isInteger(n) || n < 1 || n > w.list.length) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: `Semana ${a.week} não existe (o plano tem ${w.list.length}).` }); continue }
+      const old = w.list[n - 1]
+      const row = { phase: clip(a.week_phase, 30) || old.phase, sets: Math.max(-3, Math.min(3, Math.trunc(Number(a.week_sets) || 0))),
+        reps: clip(a.week_reps, 20) || old.reps, load: clip(a.week_load, 40) || old.load, note: clip(a.note, 200) || old.note }
+      const weeks = { ...w, list: w.list.map((x, i) => (i === n - 1 ? row : x)) }
+      const { data, error } = await user.rpc('save_routine', {
+        p_id: s.draft?.plan_id || null, p_student: s.id, p_kind: 'treino', p_source: 'ia_profissional',
+        p_title: base.title, p_notes: base.notes, p_structure: { days: base.structure.days, weeks },
+      })
+      results.push({ type, student_id: s.id, student_name: s.name, plan_id: typeof data === 'string' && uuid.test(data) ? data : null, kind: 'treino', status: error ? 'erro' : 'rascunho',
+        summary: `Semana ${n}: ${weekLine(row)}`.slice(0, 160), error: error?.message })
+      continue
+    }
+    const structure: Record<string, unknown> = planKind === 'dieta' ? { meals: normalizeMeals(a.meals) } : { days: normalizeDays(a.days) }
+    if (!(planKind === 'dieta' ? (structure.meals as unknown[]).length : (structure.days as unknown[]).length)) { results.push({ type, student_id: s.id, student_name: s.name, plan_id: null, status: 'erro', error: planKind === 'dieta' ? 'Dieta vazia.' : 'Treino vazio.' }); continue }
     const id = type === 'alterar' ? (results.find((r) => r.student_id === s.id && r.plan_id)?.plan_id || s.draft?.plan_id || null) : null
+    // Mantém a periodização que já existia (a Ísis muda os exercícios; as semanas continuam).
+    const keepWeeks = planKind === 'treino' ? (id ? s.draft : s.draft || s.published)?.structure.weeks : undefined
+    if (keepWeeks) structure.weeks = keepWeeks
     const { data, error } = await user.rpc('save_routine', {
       p_id: id, p_student: s.id, p_kind: planKind, p_source: 'ia_profissional',
       p_title: clip(a.title, 120) || (id && s.draft ? s.draft.title : planKind === 'dieta' ? 'Plano alimentar' : 'Treino da semana'), p_notes: clip(a.notes, 2000) || null, p_structure: structure,

@@ -20,8 +20,40 @@ const ORIGINS = (Deno.env.get('ROUTINE_ALLOWED_ORIGINS') || 'https://369wellness
 type Answers = {
   goal: string; level: string; days: string[]; minutes: number; place: string; equipment: string; limitations: string
   meals_per_day?: number; avoid_foods?: string; restrictions?: string; parq?: boolean[]
-  split?: string; emphasis?: string[]; use_style?: boolean
+  split?: string; emphasis?: string[]; use_style?: boolean; weeks?: number; period_model?: string
 }
+// PERIODIZACAO:INICIO (mesmo texto em src/lib/periodization.ts; um teste confere)
+function buildWeeks(model: string, total: number): { phase: string; sets: number; reps: string; load: string; note: string }[] {
+  const n = Math.max(1, Math.min(16, Math.round(total) || 1))
+  // Recuperação a cada 4 semanas (nunca na última). As demais avançam de 0 a 1 ("f") pelo modelo.
+  const deload = (i: number) => n >= 4 && (i + 1) % 4 === 0 && i < n - 1
+  const trained = Array.from({ length: n }, (_, i) => i).filter((i) => !deload(i))
+  const rest = { phase: 'Recuperação', sets: -1, reps: '10-12', load: 'leve', note: 'Semana mais leve para recuperar.' }
+  const pick = (f: number, steps: (string | number)[][]) => steps[Math.min(steps.length - 1, Math.floor(f * steps.length))]
+  const out: { phase: string; sets: number; reps: string; load: string; note: string }[] = []
+  for (let i = 0; i < n; i++) {
+    if (model === 'livre') { out.push({ phase: `Semana ${i + 1}`, sets: 0, reps: '', load: '', note: '' }); continue }
+    if (deload(i)) { out.push({ ...rest }); continue }
+    const k = trained.indexOf(i), f = trained.length === 1 ? 0 : k / (trained.length - 1)
+    let s: (string | number)[]
+    if (model === 'linear') s = k === 0 && trained.length > 2 ? ['Adaptação', 0, '12-15', 'leve'] : pick(trained.length > 2 ? (k - 1) / (trained.length - 2) : f, [['Volume', 0, '10-12', 'moderada'], ['Volume', 1, '8-10', 'moderada a pesada'], ['Intensificação', 1, '6-8', 'pesada'], ['Força', 0, '4-6', 'muito pesada']])
+    else if (model === 'ondulatoria') s = [['Volume', 1, '12-15', 'moderada'], ['Força', 0, '5-8', 'pesada'], ['Intensidade', 0, '8-10', 'moderada a pesada']][k % 3]
+    else if (model === 'blocos') s = pick(f, [['Acúmulo', 1, '10-12', 'moderada'], ['Intensificação', 0, '6-8', 'pesada'], ['Realização', -1, '3-5', 'muito pesada']])
+    else s = pick(f, [['Força', 0, '6-8', 'pesada'], ['Hipertrofia', 0, '10-12', 'moderada'], ['Resistência', 1, '15-20', 'leve']])
+    const note = k === 0 ? 'Foco na técnica.' : model === 'linear' ? 'Aumente um pouco a carga se fez todas as repetições.' : s[0] === 'Resistência' ? 'Descanso curto (30 a 45s).' : ''
+    out.push({ phase: s[0] as string, sets: s[1] as number, reps: s[2] as string, load: s[3] as string, note })
+  }
+  return out
+}
+// PERIODIZACAO:FIM
+const PERIOD_MODELS = ['linear', 'ondulatoria', 'blocos', 'reversa']
+// Próxima segunda no fuso de São Paulo (início da semana 1).
+function nextMonday() {
+  const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+  const t = Date.parse(iso + 'T12:00:00Z'), wd = new Date(t).getUTCDay()
+  return new Date(t + ((wd === 1 ? 0 : (8 - wd) % 7) * 86400000)).toISOString().slice(0, 10)
+}
+
 // Divisão (SQL 71): fichas A a F em rodízio pelos dias; FB = corpo todo. "auto": a IA escolhe.
 const SPLITS = ['auto', 'FB', 'A', 'AB', 'ABC', 'ABCD', 'ABCDE', 'ABCDEF']
 const MUSCLES = ['Peito', 'Costas', 'Ombros', 'Bíceps', 'Tríceps', 'Quadríceps', 'Posteriores de coxa', 'Glúteos', 'Panturrilhas', 'Abdômen e core']
@@ -104,6 +136,9 @@ function describe(kind: string, a: Answers, style: Style | null) {
   const lines = [
     `Objetivo: ${clip(a.goal, 80)}`, `Nível: ${clip(a.level, 40)}`,
     kind === 'treino' ? `Dias disponíveis: ${a.days.join(', ')}` : '', kind === 'treino' ? `Minutos por sessão: ${a.minutes}` : '',
+    kind === 'treino' ? `Divisão: ${split === 'auto' ? 'você escolhe' : split === 'FB' ? 'Full body (1 ficha com o corpo todo)' : `${split} (${split.length} fichas: ${split.split('').join(', ')})`}` : '',
+    kind === 'treino' && emphasis.length ? `Ênfase muscular: ${emphasis.join(', ')}` : '',
+    kind === 'treino' && Number(a.weeks) > 0 ? `Periodização: ${Math.min(16, Math.round(Number(a.weeks)))} semanas, modelo ${PERIOD_MODELS.includes(String(a.period_model)) ? a.period_model : 'linear'}. O app ajusta séries e repetições a cada semana; monte as fichas como base e explique a progressão em "notes" do plano.` : '',
     kind === 'treino' ? `Local: ${clip(a.place, 40)}` : '', kind === 'treino' ? `Equipamentos: ${clip(a.equipment, 300) || 'nenhum informado'}` : '',
     `Limitações, lesões ou condições: ${clip(a.limitations, 400) || 'nenhuma informada'}`,
     kind === 'dieta' ? `Refeições por dia: ${a.meals_per_day ?? 5}` : '',
@@ -251,6 +286,12 @@ Deno.serve(async (req) => {
   }
 
   const plan = normalize(body.kind, raw, days, { split, avoid: style?.avoid })
+  // Periodização em semanas (SQL 72): calculada aqui, sem IA.
+  const totalWeeks = Math.round(Number(a.weeks))
+  if (body.kind === 'treino' && totalWeeks >= 1 && totalWeeks <= 16 && 'days' in plan.structure) {
+    const model = PERIOD_MODELS.includes(String(a.period_model)) ? String(a.period_model) : 'linear'
+    ;(plan.structure as Record<string, unknown>).weeks = { start: nextMonday(), model, list: buildWeeks(model, totalWeeks) }
+  }
   const { data: planId, error } = await user.rpc('save_routine', {
     p_id: null, p_student: body.student_id, p_kind: body.kind, p_source: role === 'aluno' ? 'ia_aluno' : 'ia_profissional',
     p_title: plan.title, p_notes: plan.notes || null, p_structure: plan.structure,

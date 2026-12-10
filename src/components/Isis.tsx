@@ -74,6 +74,7 @@ function PlanResult({result,onChanged}:{result:IsisResult,onChanged:()=>void}){
  if(status==='erro')return <p className={card+' border-amber-300 bg-amber-50 text-sm'}><b>{result.student_name}:</b> {result.error||'não foi possível concluir.'}</p>
  return <div className={card+' space-y-2 '+(sent?'border-[#a5ce41]':'')}>
   <p className="font-bold">{result.student_name} · {sent?'✓ Enviado — o aluno já vê no celular':status==='revisao'?'Em revisão':'Rascunho para você validar'}</p>
+  {result.summary&&<p className="text-sm">{result.summary}</p>}
   <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={()=>setOpen(v=>!v)}>{open?'Fechar':result.kind==='dieta'?'Ver dieta':'Ver treino'}</Button>
    {!sent&&result.plan_id&&<Button type="button" disabled={busy} onClick={()=>void send()}>Enviar para o aluno</Button>}</div>
   {error&&<p role="alert" className="text-sm">{error}</p>}
