@@ -119,8 +119,10 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
  const [meals,setMeals]=useState<Meal[]>(initial&&'meals' in initial.structure?initial.structure.meals:[{...emptyMeal(),name:'Café da manhã',time:'07:00'}])
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),library=useExerciseLibrary()
  const id=initial&&'plan_id' in initial?initial.plan_id:null
+ // Plano já publicado: salvar atualiza direto o que o aluno vê (não precisa publicar de novo).
+ const live=!!initial&&'status' in initial&&initial.status==='publicado'
  async function save(publish:boolean){setBusy(true);setError('')
-  try{const saved=await saveRoutine({id,student,kind,source:initial&&'source' in initial?initial.source:source,title,notes,structure:kind==='treino'?(weeks?{days,weeks}:{days}):{meals}});if(publish)await publishRoutine(saved);onDone()}
+  try{const saved=await saveRoutine({id,student,kind,source:initial&&'source' in initial?initial.source:source,title,notes,structure:kind==='treino'?(weeks?{days,weeks}:{days}):{meals}});if(publish&&!live)await publishRoutine(saved);onDone()}
   catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
  const updDay=(i:number,patch:Partial<TrainingDay>)=>setDays(d=>d.map((x,j)=>j===i?{...x,...patch}:x))
  const updEx=(i:number,k:number,patch:Partial<Exercise>)=>updDay(i,{items:days[i].items.map((x,j)=>j===k?{...x,...patch}:x)})
@@ -220,7 +222,8 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
   </fieldset>)}
   {meals.length<8&&<Button type="button" variant="outline" onClick={()=>setMeals(m=>[...m,emptyMeal()])}><Plus aria-hidden="true" className="mr-1 h-4 w-4"/>Adicionar refeição</Button>}</>}
   {error&&<p role="alert">{error}</p>}
-  <div className="flex flex-wrap gap-2"><Button type="submit" variant="outline" disabled={busy}>Salvar rascunho</Button><Button type="button" disabled={busy} onClick={()=>void save(true)}>Publicar para o aluno</Button><Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Cancelar</Button></div>
+  <div className="flex flex-wrap gap-2">{live?<Button type="submit" disabled={busy}>Salvar e atualizar para o aluno</Button>
+   :<><Button type="submit" variant="outline" disabled={busy}>Salvar rascunho</Button><Button type="button" disabled={busy} onClick={()=>void save(true)}>Publicar para o aluno</Button></>}<Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Cancelar</Button></div>
  </form>
 }
 

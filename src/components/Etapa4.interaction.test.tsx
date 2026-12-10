@@ -62,3 +62,15 @@ it('treino com IA: pede a periodização em semanas',async()=>{
  await act(async()=>host.querySelector('form')!.requestSubmit());await flush()
  expect(api.gen).toHaveBeenCalledWith('treino',ST,expect.objectContaining({weeks:8,period_model:'ondulatoria'}))
 })
+
+it('editar treino já publicado: salva e atualiza para o aluno, sem publicar de novo',async()=>{
+ api.saveRoutine.mockResolvedValue('11111111-1111-4111-8111-111111111111')
+ let done=0
+ const routine={plan_id:'11111111-1111-4111-8111-111111111111',student_id:ST,student_name:'A',author_id:'x',author_name:'Rafa',kind:'treino',source:'profissional',status:'publicado',title:'Hipertrofia',notes:null,
+  structure:{days:[{key:'seg',name:'Treino A',items:[ex('Supino')]}]},updated_at:'',published_at:'',mine:true,can_review:false} as Routine
+ await act(async()=>root.render(<RoutineEditor student={ST} kind="treino" initial={routine} onDone={()=>{done++}} onCancel={()=>{}}/>))
+ expect(norm(host.textContent)).not.toContain('Publicar para o aluno')
+ await act(async()=>btn('Salvar e atualizar para o aluno').click());await flush()
+ expect(api.saveRoutine).toHaveBeenCalledWith(expect.objectContaining({id:routine.plan_id}));expect(done).toBe(1)
+ expect(norm(host.textContent)).not.toContain('Não foi possível publicar')
+})
