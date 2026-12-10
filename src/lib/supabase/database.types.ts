@@ -928,6 +928,18 @@ export type Database = {
         Args: { p_thread: string; p_path: string; p_kind: string; p_seconds: number | null; p_caption: string | null }
         Returns: number
       }
+      my_prescription_style: {
+        Args: Record<PropertyKey, never>
+        Returns: { rules: string; favorites: string[]; avoid: string[]; gyms: Json; models: Json; updated_at: string }[]
+      }
+      save_prescription_style: {
+        Args: { p_rules: string; p_favorites: string[] | null; p_avoid: string[] | null; p_gyms: Json | null; p_models: Json | null }
+        Returns: string
+      }
+      save_my_gyms: {
+        Args: { p_gyms: Json }
+        Returns: string
+      }
       send_chat_message: {
         Args: { p_thread: string; p_body: string }
         Returns: number

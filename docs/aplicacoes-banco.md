@@ -54,6 +54,7 @@ Antes de gerar o arquivo para colar, rodar `scripts/qa/run-sql-tests.sh` (Postgr
 | 08/12/2026 | 20261226120000_alteracoes_com_aprovacao.sql | aplicado em 09/12/2026 | SQL 68. Parceiro: alterar nome, celular, CPF, região ou vitrine vira pedido (conferido na hora; vale o dado atual até aprovar). Todos: excluir a conta vira pedido (admin confirma em até 15 dias, LGPD). Fila em Verificações › Alterações de dados, com sino. |
 | 09/12/2026 | 20261227120000_registro_series.sql | aplicado pelo proprietário (10/12/2026), isis e isis-aluno republicadas | SQL 69. Registro completo do treino: cada série (repetições e carga), esforço e observação por exercício ficam salvos no registro; resumo antigo continua igual. Republicar as funções isis e isis-aluno. |
 | 10/12/2026 | 20261228120000_chat_audio_imagem.sql | aplicado 10/12/2026 (isis republicada) | SQL 70. Chat com áudio (mensagem de voz até 3 min) e imagem (relatório de evolução do aluno); arquivos no espaço privado chat-media, só participantes da conversa abrem. Republicar a função isis (mensagens prontas para alunos). |
+| 10/12/2026 | 20261229120000_meu_jeito_prescrever.sql | aguardando o proprietário | SQL 71. "Meu jeito de prescrever" (regras, exercícios preferidos e que não usa, até 6 modelos) e "Minha academia" (até 5, nome + equipamentos; aluno também usa). Só a própria pessoa lê e grava. Republicar routine-ai e Isis depois (divisão A–F, ênfase muscular, seguir o jeito do profissional). |
 
 ## Edge Functions
 

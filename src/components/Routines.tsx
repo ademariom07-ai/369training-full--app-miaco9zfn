@@ -1,8 +1,9 @@
-import React,{Suspense,lazy,useCallback,useEffect,useState} from 'react'
+import React,{Suspense,lazy,useCallback,useEffect,useRef,useState} from 'react'
 const Evolution=lazy(()=>import('@/components/Evolution'))
 const WorkoutRunner=lazy(()=>import('@/components/WorkoutRunner'))
 const ProBody=lazy(()=>import('@/components/BodyProgress').then(m=>({default:m.ProBody})))
-import {Apple,CheckCircle2,Circle,Dumbbell,LineChart as ChartIcon,Plus,Sparkles,Trash2} from 'lucide-react'
+import {Apple,ArrowDown,ArrowUp,CheckCircle2,Circle,Dumbbell,GripVertical,LineChart as ChartIcon,Plus,Sparkles,Trash2} from 'lucide-react'
+import {canMoveItem,moveItem,type Spot} from '@/lib/routineMove'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {YoutubePlayer} from '@/components/VideoFeed'
@@ -119,6 +120,28 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
  const updEx=(i:number,k:number,patch:Partial<Exercise>)=>updDay(i,{items:days[i].items.map((x,j)=>j===k?{...x,...patch}:x)})
  const updMeal=(i:number,patch:Partial<Meal>)=>setMeals(m=>m.map((x,j)=>j===i?{...x,...patch}:x))
  const free=dayKeys.filter(k=>!days.some(d=>d.key===k))
+ // Arrastar para mudar a ordem (mouse e dedo), setas e "mover para outro dia".
+ const drag=useRef<Spot|null>(null),[dragging,setDragging]=useState<Spot|null>(null)
+ const move=(from:Spot,to:Spot)=>{if(!canMoveItem(days,from,to))return false;setDays(d=>moveItem(d,from,to));return true}
+ function dragOver(x:number,y:number){const from=drag.current;if(!from)return
+  const el=(document.elementFromPoint?.(x,y) as HTMLElement|null)?.closest('[data-drag]') as HTMLElement|null;if(!el)return
+  const [day,index]=el.dataset.drag!.split(':').map(Number);if(day===from.day&&index===from.index)return
+  const to={day,index};if(move(from,to)){drag.current=to;setDragging(to)}}
+ // Durante o arraste, ouve a janela toda (o item muda de lugar embaixo do dedo).
+ useEffect(()=>{if(!dragging)return;const mv=(e:PointerEvent)=>dragOver(e.clientX,e.clientY),end=()=>{drag.current=null;setDragging(null)}
+  window.addEventListener('pointermove',mv);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end)
+  return()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end)}})
+ const itemTools=(i:number,k:number)=>{const d=days[i],others=days.map((x,j)=>({x,j})).filter(({x,j})=>j!==i&&canMoveItem(days,{day:i,index:k},{day:j,index:x.items.length}))
+  return <div className="flex flex-wrap items-center gap-1 sm:col-span-6">
+   <button type="button" aria-label="Arrastar para mudar a ordem" title="Arraste para mudar a ordem" className="grid h-9 w-9 cursor-grab touch-none place-items-center rounded-md border bg-[#f5f5f8] active:cursor-grabbing"
+    onPointerDown={e=>{e.preventDefault();drag.current={day:i,index:k};setDragging({day:i,index:k})}}><GripVertical aria-hidden="true" className="h-4 w-4"/></button>
+   <span className="text-xs font-bold text-[#626274]">{k+1}º</span>
+   <button type="button" aria-label="Subir" disabled={k===0} className="grid h-9 w-9 place-items-center rounded-md border disabled:opacity-30" onClick={()=>move({day:i,index:k},{day:i,index:k-1})}><ArrowUp aria-hidden="true" className="h-4 w-4"/></button>
+   <button type="button" aria-label="Descer" disabled={k===d.items.length-1} className="grid h-9 w-9 place-items-center rounded-md border disabled:opacity-30" onClick={()=>move({day:i,index:k},{day:i,index:k+1})}><ArrowDown aria-hidden="true" className="h-4 w-4"/></button>
+   {others.length>0&&<select aria-label="Mover para outro dia" className="h-9 rounded-md border bg-white px-2 text-xs" value="" onChange={e=>{const j=Number(e.target.value);if(e.target.value!=='')move({day:i,index:k},{day:j,index:days[j].items.length})}}>
+    <option value="">Mover para…</option>{others.map(({x,j})=><option key={j} value={j}>{dayLabels[x.key]} — {x.name||'treino'}</option>)}</select>}
+  </div>}
+ const dragClass=(i:number,k:number)=>dragging?.day===i&&dragging.index===k?' border-[#a5ce41] bg-[#f3f9e6] shadow-md':''
  // Ditado: "supino reto 4 séries de 10 descanso 60 segundos carga 20 quilos" (vários: diga "próximo" entre eles).
  const [voiceNote,setVoiceNote]=useState<{day:number,text:string}|null>(null)
  const libraryName=(name:string)=>{const n=normalizeName(name);return [...library.map(e=>e.name),...exerciseAnimations.map(e=>e.name)].find(x=>normalizeName(x)===n)??name}
@@ -149,7 +172,7 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
     <label className="flex-1 text-sm">Nome do treino<span className="flex gap-2"><Input maxLength={60} value={d.name} onChange={e=>updDay(i,{name:e.target.value})} placeholder="Treino A — pernas"/><VoiceButton label="Ditar o nome do treino" onText={said=>updDay(i,{name:said.slice(0,60)})}/></span></label>
     <Button type="button" variant="outline" aria-label={'Remover '+dayLabels[d.key]} onClick={()=>setDays(x=>x.filter((_,j)=>j!==i))} disabled={days.length<2}><Trash2 aria-hidden="true" className="h-4 w-4"/></Button></div>
    {modeOf(d.mode)!=='musculacao'&&d.items.map((it,k)=>{const mode=modeOf(d.mode),info=trainingModes[mode]
-    return <div key={k} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-6">
+    return <div key={k} data-drag={`${i}:${k}`} className={"grid gap-2 rounded-lg border p-3 sm:grid-cols-6"+dragClass(i,k)}>{itemTools(i,k)}
     <label className="text-sm sm:col-span-3">{info.item}<span className="flex gap-2"><Input list={mode==='funcional'?'biblioteca-369':'modo-'+mode} maxLength={80} value={it.name} onChange={e=>updEx(i,k,{name:e.target.value})} placeholder={info.itemPlaceholder}/><VoiceButton label={'Ditar '+info.item.toLowerCase()} onText={said=>updEx(i,k,{name:said.replace(/^./,c=>c.toUpperCase()).slice(0,80)})}/></span></label>
     {(Object.keys(info.fields) as ModeField[]).map(f=>{const meta=info.fields[f]!,val=f==='sets'?(it.sets??''):String((it as Record<string,unknown>)[f]??'')
      return <label key={f} className="text-sm">{meta.label}<span className="flex gap-1">{f==='sets'?<Input type="number" min={1} max={info.maxSets} value={val} onChange={e=>updEx(i,k,{sets:e.target.value===''?null:Number(e.target.value)})}/>
@@ -159,7 +182,7 @@ export function RoutineEditor({student,kind,source='profissional',initial,onDone
     <label className="text-sm sm:col-span-5">Observação<span className="flex gap-2"><Input maxLength={300} value={it.notes} onChange={e=>updEx(i,k,{notes:e.target.value})} placeholder="Ex.: manter respiração nasal"/><VoiceButton label="Ditar a observação" onText={said=>updEx(i,k,{notes:appendSaid(it.notes,said,300)})}/></span></label>
     <Button type="button" variant="outline" className="self-end" aria-label="Remover item" disabled={d.items.length<2} onClick={()=>updDay(i,{items:d.items.filter((_,j)=>j!==k)})}><Trash2 aria-hidden="true" className="h-4 w-4"/></Button>
    </div>})}
-   {modeOf(d.mode)==='musculacao'&&d.items.map((it,k)=><div key={k} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-6">
+   {modeOf(d.mode)==='musculacao'&&d.items.map((it,k)=><div key={k} data-drag={`${i}:${k}`} className={"grid gap-2 rounded-lg border p-3 sm:grid-cols-6"+dragClass(i,k)}>{itemTools(i,k)}
     <label className="text-sm sm:col-span-3">Exercício{resolveExercise(it.name,library).animation&&<span className="ml-2 text-xs font-bold text-[#6a8a27]">✓ com animação</span>}<span className="flex gap-2"><Input list="biblioteca-369" maxLength={80} value={it.name} onChange={e=>updEx(i,k,{name:e.target.value})} placeholder="Digite e escolha da biblioteca"/><VoiceButton label="Ditar o exercício" onText={said=>updEx(i,k,{name:libraryName(said.replace(/^./,c=>c.toUpperCase())).slice(0,80)})}/></span></label>
     <label className="text-sm">Séries<span className="flex gap-1"><Input type="number" min={1} max={10} value={it.sets??''} onChange={e=>updEx(i,k,{sets:e.target.value===''?null:Number(e.target.value)})}/><VoiceButton label="Ditar as séries" onText={said=>{const n=spokenSets(said);if(n!==null)updEx(i,k,{sets:n})}}/></span></label>
     <label className="text-sm">Repetições<span className="flex gap-1"><Input maxLength={20} value={it.reps} onChange={e=>updEx(i,k,{reps:e.target.value})} placeholder="8-12"/><VoiceButton label="Ditar as repetições" onText={said=>updEx(i,k,{reps:spokenReps(said)})}/></span></label>

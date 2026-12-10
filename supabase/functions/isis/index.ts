@@ -129,12 +129,31 @@ ${area === 'nutricao' ? `
 Regras das dietas: horários coerentes com a rotina (pergunte se não souber); quantidades em medidas caseiras e gramas quando útil; 1 a 2 substituições por item em "subs"; em "notes" do plano, hidratação e orientações gerais.` : prescribes ? `
 Regras dos treinos:
 - Dias: se o profissional não disser, use os mesmos dias do plano publicado; se não houver, 3 dias (seg, qua, sex). Um treino por dia, com nome curto (ex.: "Treino A — pernas e glúteos"). 4 a 8 exercícios por dia, nunca mais de 10.
+- Divisão: se ele pedir A, AB, ABC… até ABCDEF ou full body, monte as fichas (Treino A, Treino B…) e distribua em rodízio pelos dias (ex.: ABC em 5 dias = A, B, C, A, B), repetindo a MESMA ficha (mesmo nome e exercícios) quando ela voltar. Ênfase muscular pedida: mais volume nesses grupos, sem abandonar o resto.
+- Se houver o bloco "MEU JEITO DE PRESCREVER", siga as regras, prefira os exercícios preferidos, NUNCA use os que ele não usa e copie o formato dos modelos dele. Se ele citar uma academia salva, use só os equipamentos dela. A segurança do aluno vem antes de qualquer regra.
 - Preencha "library" com o exercício da lista quando for o mesmo movimento (tem animação no app); prefira exercícios da lista. Deixe vazio quando nenhum servir.
 - Em "load", a carga ou intensidade (ex.: "12 kg", "leve", "peso para 12 repetições"). Em "notes" de cada exercício, uma dica curta. Em "notes" do plano, aquecimento, progressão e o aviso de parar se sentir dor, tontura ou falta de ar.` : ''}
 - Nunca faça diagnóstico, não prescreva remédios nem suplementos, não prometa resultados.
 - Se o nome do aluno não estiver na lista, ou houver dúvida entre dois alunos, pergunte antes de agir.
 
 Em "reply": diga em 1 a 4 frases o que fez e por quê (cite o relatório ou o Radar quando usar) e, se criou ou alterou um plano, termine pedindo para o profissional revisar ("Confere e me diz se posso enviar."). Não repita o plano inteiro no texto: ele aparece em um cartão na tela. Depois de agendar ou mexer na agenda, confirme em uma frase.`
+}
+
+// Estilo do profissional em texto para a IA (vazio se ele ainda não preencheu).
+type StyleRow = { rules?: unknown; favorites?: unknown; avoid?: unknown; gyms?: unknown; models?: unknown }
+export function styleBlock(r: StyleRow | null) {
+  if (!r) return ''
+  const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 40).map((x) => clip(x, 80)) : [])
+  const objs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') as Record<string, unknown>[] : [])
+  const fav = names(r.favorites), avoid = names(r.avoid)
+  const parts = [
+    typeof r.rules === 'string' && r.rules.trim() ? `Regras: ${clip(r.rules, 2000)}` : '',
+    fav.length ? `Exercícios preferidos: ${fav.join('; ')}` : '',
+    avoid.length ? `Exercícios que NÃO usa (nunca use): ${avoid.join('; ')}` : '',
+    ...objs(r.models).slice(0, 6).map((m, i) => `Modelo ${i + 1} — ${clip(m.name, 60)}:\n${String(m.text || '').slice(0, 1500)}`),
+    ...objs(r.gyms).slice(0, 5).map((g) => `Academia "${clip(g.name, 60)}": ${clip(g.equipment, 300) || 'sem lista de equipamentos'}`),
+  ].filter(Boolean)
+  return parts.length ? `MEU JEITO DE PRESCREVER (siga ao criar ou alterar treinos)\n${parts.join('\n')}\n\n` : ''
 }
 
 type Msg = { role: 'user' | 'assistant'; content: string }
@@ -357,10 +376,13 @@ Deno.serve(async (req) => {
     service.from('radar_items').select('title_pt,evidence,pub_year,summary_pt,practice_pt').eq('specialty', area).eq('hidden', false).order('created_at', { ascending: false }).limit(6),
     user.rpc('list_my_services'), user.rpc('pro_agenda_days', { p_from: today, p_to: addDays(today, 13) }), user.rpc('pro_appointments', { p_from: today, p_to: addDays(today, 13) }),
   ])
+  // "Meu jeito de prescrever" (SQL 71): regras, preferidos, "não uso", modelos e academias do profissional.
+  const { data: styleRows } = planKind === 'treino' ? await user.rpc('my_prescription_style') : { data: null }
+  const styleText = styleBlock(Array.isArray(styleRows) ? styleRows[0] : null)
   const services = ((svcRows || []) as Service[]).filter((s) => s.active)
   const appts = ((apptRows || []) as Appt[]).filter((a) => a.status === 'aguardando_sinal' || a.status === 'confirmado')
   const radarText = (radar || []).length ? 'Radar 369 (estudos recentes da área):\n' + (radar || []).map((r) => `- ${clip(r.title_pt, 160)} (${r.evidence}${r.pub_year ? ', ' + r.pub_year : ''}): ${clip(r.summary_pt, 400)}${r.practice_pt ? ` Na prática: ${clip(r.practice_pt, 250)}` : ''}`).join('\n') : 'Radar 369: ainda sem estudos desta área.'
-  const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\n${crmOn ? 'CRM\n' + crmText(contacts, area, today) + '\n\n' : ''}Alunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
+  const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\n${crmOn ? 'CRM\n' + crmText(contacts, area, today) + '\n\n' : ''}${styleText}Alunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
     `${i + 1}. ${s.name}${s.goal ? ` — objetivo: ${s.goal}` : ''}`,
     planKind ? (s.published ? ` ${planKind === 'dieta' ? 'Dieta' : 'Treino'} publicado: "${s.published.title}"\n${planText(s.published, false)}` : ` Sem ${planKind} publicado.`) : '',
     planKind ? (s.draft ? ` RASCUNHO atual: "${s.draft.title}"${s.draft.notes ? ` (orientações: ${clip(s.draft.notes, 300)})` : ''}\n${planText(s.draft, true)}` : ' Sem rascunho.') : '',
