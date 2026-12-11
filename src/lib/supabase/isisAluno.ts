@@ -18,7 +18,8 @@ export type Match={professional_id:string,display_name:string,headline:string|nu
 export type HealthStatus='pendente'|'liberado'|'procure_profissional'
 export type WeeklyDay={key:string,focus:string,training:string,meals:string,habits:string}
 export type WeeklyRoutine={summary:string,days:WeeklyDay[],radar:{title:string,tip:string}[]}
-export type StudentResult={type:'treino'|'dieta'|'rotina',plan_id:string|null,status:string,kind?:'treino'|'dieta',title?:string,routine?:WeeklyRoutine,week_start?:string,error?:string}
+export type StudentResult={type:'treino'|'dieta'|'rotina'|'compromisso',plan_id:string|null,status:string,kind?:'treino'|'dieta',title?:string,routine?:WeeklyRoutine,week_start?:string,
+ day?:string,time?:string,reminders?:number[],error?:string}
 
 const known=['Confira as respostas.','Responda as 7 perguntas.','Rotina inválida.','A rotina da semana faz parte dos planos Pro e Premium. Veja em "Meu plano".']
 const fail=(error:{message?:string}|null,fallback:string)=>Error(error?.message&&known.includes(error.message)?error.message:fallback)
@@ -67,8 +68,13 @@ export function parseStudentResponse(data:unknown):{reply:string,results:Student
  const d=(data&&typeof data==='object'?data:{}) as {reply?:unknown,results?:unknown}
  const reply=typeof d.reply==='string'&&d.reply.trim()?d.reply.trim().slice(0,4000):'Pronto.'
  const results=(Array.isArray(d.results)?d.results:[]).slice(0,3).flatMap((r:Record<string,unknown>):StudentResult[]=>{
-  if(!r||!['treino','dieta','rotina'].includes(String(r.type)))return []
+  if(!r||!['treino','dieta','rotina','compromisso'].includes(String(r.type)))return []
   const type=r.type as StudentResult['type']
+  if(type==='compromisso')return [{type,plan_id:typeof r.plan_id==='string'&&uuid.test(r.plan_id)?r.plan_id:null,status:r.status==='agendado'?'agendado':'erro',
+   title:typeof r.title==='string'?r.title.slice(0,80):undefined,day:typeof r.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)?r.day:undefined,
+   time:typeof r.time==='string'&&/^\d{2}:\d{2}$/.test(r.time)?r.time:undefined,
+   reminders:Array.isArray(r.reminders)?r.reminders.filter((m:unknown)=>[120,60,30,15,0].includes(m as number)) as number[]:[],
+   error:typeof r.error==='string'?r.error.slice(0,200):undefined}]
   return [{type,plan_id:typeof r.plan_id==='string'&&uuid.test(r.plan_id)?r.plan_id:null,status:typeof r.status==='string'?r.status:'erro',
    kind:type==='rotina'?undefined:type,title:typeof r.title==='string'?r.title.slice(0,120):undefined,
    routine:type==='rotina'?parseWeekly(r.routine)??undefined:undefined,week_start:typeof r.week_start==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.week_start)?r.week_start:undefined,

@@ -3,6 +3,7 @@
 //   respondido e sem "sim". Usa os registros de treino dele.
 // - Pro e Premium: também a DIETA sugerida a partir dos treinos e da rotina (recurso "dieta_ia") e a ROTINA DA SEMANA
 //   com as novidades do Radar 369 (recurso "rotina_semanal").
+// - Todos os planos com IA: marca COMPROMISSOS no planner do aluno (SQL 77), com horário, repetição e lembretes.
 // - A busca de profissionais por compatibilidade é feita no banco (sem IA, inclusive no plano grátis).
 // Se o aluno tiver profissional ativo, o treino ou a dieta vai para a revisão dele antes de valer (regra do banco).
 // Tudo é gravado com o login do próprio aluno (save_routine, save_weekly_routine), que conferem as permissões.
@@ -19,7 +20,9 @@ const MODEL: (typeof MODELS)[number] = (MODELS as readonly string[]).includes(en
 const DAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] as const
 const DAY_NAMES: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 'quarta', qui: 'quinta', sex: 'sexta', sab: 'sábado', dom: 'domingo' }
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
-const ACTION_TYPES = ['treino', 'dieta', 'rotina'] as const
+const ACTION_TYPES = ['treino', 'dieta', 'rotina', 'compromisso'] as const
+const CATEGORIES = ['treino', 'consulta', 'alimentacao', 'saude', 'pessoal', 'outro'] as const
+const REPEATS = ['nao', 'diario', 'semanal', 'mensal'] as const
 const ORIGINS = (Deno.env.get('ROUTINE_ALLOWED_ORIGINS') || 'https://369wellness.app,https://www.369wellness.app,https://369wellness.ademariom07.workers.dev')
   .split(',').map((v) => v.trim()).filter(Boolean)
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -58,15 +61,23 @@ const routineSchema = {
     radar: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'tip'], properties: { title: { type: 'string' }, tip: { type: 'string' } } } },
   },
 }
+// Compromisso no planner (SQL 77). Datas "AAAA-MM-DD", horário "HH:MM" ou vazio (dia todo), duração 0 = sem duração.
+const eventSchema = {
+  type: 'object', additionalProperties: false, required: ['title', 'category', 'day', 'time', 'duration', 'repeat', 'until', 'reminders', 'notes'],
+  properties: {
+    title: { type: 'string' }, category: { type: 'string', enum: [...CATEGORIES] }, day: { type: 'string' }, time: { type: 'string' }, duration: { type: 'integer' },
+    repeat: { type: 'string', enum: [...REPEATS] }, until: { type: 'string' }, reminders: { type: 'array', items: { type: 'integer', enum: [120, 60, 30, 15, 0] } }, notes: { type: 'string' },
+  },
+}
 const outputSchema = {
   type: 'object', additionalProperties: false, required: ['reply', 'actions'],
   properties: {
     reply: { type: 'string' },
     actions: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['type', 'title', 'notes', 'days', 'meals', 'routine'],
+      type: 'object', additionalProperties: false, required: ['type', 'title', 'notes', 'days', 'meals', 'routine', 'event'],
       properties: {
         type: { type: 'string', enum: [...ACTION_TYPES] }, title: { type: 'string' }, notes: { type: 'string' },
-        days: { type: 'array', items: daySchema }, meals: { type: 'array', items: mealSchema }, routine: routineSchema,
+        days: { type: 'array', items: daySchema }, meals: { type: 'array', items: mealSchema }, routine: routineSchema, event: eventSchema,
       },
     } },
   },
@@ -92,11 +103,14 @@ Antes de montar uma DIETA, garanta: objetivo, horários de acordar, treinar e do
 
 ROTINA DA SEMANA: um plano simples de segunda a domingo ("days", 1 entrada por dia) com o foco do dia, o treino (do plano atual, se houver), as refeições-chave e hábitos (água, sono, alongamento, pausas). Em "radar", 1 a 3 novidades do Radar 369 do contexto traduzidas em dica prática ("tip"), usando SÓ o que está no resumo. "summary" com 1 a 3 frases motivadoras e objetivas.
 
-Ações ("actions"; preencha todos os campos, vazio/[] no que não se aplica; em "routine" use summary vazio, days [] e radar [] quando não for rotina):
+PLANNER (agenda do aluno): ele pode pedir para marcar compromissos ("marca dentista sexta às 15h", "me lembra de tomar água todo dia às 10h", "consulta com a nutri dia 20 às 9h, me avisa 1 hora antes"). Use o bloco "Agenda" do contexto para saber o que ele já tem e avisar conflitos de horário. Converta datas relativas (hoje, amanhã, sexta, dia 20) para "AAAA-MM-DD" a partir de "Hoje" (sempre a próxima data, nunca no passado). Sem horário dito: pergunte, a não ser que seja coisa do dia todo. Lembretes: os que ele pedir (2 h = 120, 1 h = 60, 30 min, 15 min, na hora = 0); se ele não disser e houver horário, use [30]. Repetição só se ele pedir ("todo dia", "toda semana", "todo mês"), com "until" se ele disser até quando. Categoria pelo assunto (consulta médica = saude; nutricionista ou dentista = consulta; refeição = alimentacao; treino; pessoal; outro). Título curto. Os atendimentos com o profissional dele (com pagamento do sinal) são marcados por ele em "Agenda e planner" › agendar com o profissional: indique esse caminho.
+
+Ações ("actions"; preencha todos os campos, vazio/[] no que não se aplica; em "routine" use summary vazio, days [] e radar [] quando não for rotina; em "event" use title vazio, category "outro", day vazio, time vazio, duration 0, repeat "nao", until vazio, reminders [] e notes vazio quando não for compromisso):
 - "treino": devolva o plano COMPLETO em "days", com "title" e "notes".
 - "dieta": devolva "meals" (3 a 7 refeições) com "title" e "notes".
 - "rotina": devolva "routine".
-Só gere uma ação quando ele pedir e você tiver as informações; senão, pergunte (actions = []). Nunca use uma ação que o plano dele não tem.
+- "compromisso": devolva "event" (até 3 compromissos por mensagem, um por ação). Em "reply", confirme dia, horário e lembrete.
+Só gere uma ação quando ele pedir e você tiver as informações; senão, pergunte (actions = []). Nunca use uma ação que o plano dele não tem. "compromisso" vale em todos os planos.
 
 Nunca faça diagnóstico, não prescreva remédios nem suplementos, não prometa resultados. Se ele relatar dor forte, desmaio, dor no peito ou falta de ar, oriente parar e procurar atendimento (SAMU 192). Se falar de tristeza profunda ou de se machucar, acolha e indique o CVV (188) e a psicologia.
 
@@ -119,6 +133,25 @@ export const sessionText = (s: Session) => {
     (e.effort ? ` (esforço ${e.effort}/10)` : '') + (e.note ? ` [obs.: "${clip(e.note, 100)}"]` : ''))
   return `  ${s.done_on} ${s.day_name || s.day_key}: esforço ${s.effort ?? '?'}/10, ${painText[s.pain] || 'sem dor'}` +
     (s.note ? `, recado: "${clip(s.note, 200)}"` : '') + (skipped.length ? `; não fez: ${skipped.join(', ')}` : '; fez tudo') + (loads.length ? `; séries (repetições×carga): ${loads.join('; ')}` : '')
+}
+
+// Agenda dos próximos 14 dias (planner): compromissos, atendimentos e treinos.
+type AgendaRow = { source: string; day: string; start_time: string | null; title: string; category: string; done: boolean; repeat: string }
+export function agendaText(rows: AgendaRow[]) {
+  if (!rows.length) return 'Agenda (próximos 14 dias): nada marcado.'
+  return 'Agenda (próximos 14 dias):\n' + rows.slice(0, 40).map((r) => `- ${r.day} ${r.start_time || 'dia todo'} · ${clip(r.title, 60)} (${r.source === 'atendimento' ? 'atendimento com o profissional' : r.source === 'treino' ? 'treino do plano' : r.category}${r.repeat !== 'nao' && r.source === 'compromisso' ? ', repete' : ''})${r.done ? ' ✓ feito' : ''}`).join('\n')
+}
+// Compromisso da IA → campos do save_planner_event (o banco valida de novo).
+export function normalizeEvent(raw: unknown, today: string) {
+  const e = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(e.day)) ? String(e.day) : ''
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(e.time)) ? String(e.time) : ''
+  const repeat = (REPEATS as readonly string[]).includes(String(e.repeat)) ? String(e.repeat) : 'nao'
+  const until = repeat !== 'nao' && /^\d{4}-\d{2}-\d{2}$/.test(String(e.until)) && String(e.until) >= day ? String(e.until) : null
+  const reminders = time ? [...new Set((Array.isArray(e.reminders) ? e.reminders : []).filter((m) => [120, 60, 30, 15, 0].includes(m as number)) as number[])] : []
+  const duration = Number.isInteger(e.duration) && (e.duration as number) >= 5 && (e.duration as number) <= 720 ? (e.duration as number) : null
+  return { title: clip(e.title, 80), category: (CATEGORIES as readonly string[]).includes(String(e.category)) ? String(e.category) : 'outro', day: day && day >= today ? day : '',
+    time, duration, repeat, until, reminders, notes: clip(e.notes, 300) }
 }
 
 function normalizeDays(raw: unknown) {
@@ -203,11 +236,13 @@ Deno.serve(async (req) => {
 
   // Contexto do aluno, lido com o login dele (valem as mesmas permissões do app).
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
-  const [{ data: planRows }, { data: hc }, { data: planList }, { data: sessions }, { data: weekly }, { data: goalRow }, { data: link }, { data: radar }] = await Promise.all([
+  const until14 = new Date(today + 'T12:00:00Z'); until14.setUTCDate(until14.getUTCDate() + 14)
+  const [{ data: planRows }, { data: hc }, { data: planList }, { data: sessions }, { data: weekly }, { data: goalRow }, { data: link }, { data: radar }, { data: agenda }] = await Promise.all([
     user.rpc('my_plan'), user.rpc('my_health_check'), user.rpc('list_routines', { p_student: null }), user.rpc('list_routine_sessions', { p_student: null }),
     user.rpc('my_weekly_routines'), service.from('account_goals').select('goal').eq('user_id', me).maybeSingle(),
     service.from('student_professional_links').select('professional_id').eq('student_id', me).eq('state', 'active').maybeSingle(),
     service.from('radar_items').select('specialty,title_pt,evidence,pub_year,summary_pt,practice_pt').in('specialty', ['educacao_fisica', 'nutricao']).eq('hidden', false).order('created_at', { ascending: false }).limit(8),
+    user.rpc('my_planner', { p_from: today, p_to: until14.toISOString().slice(0, 10) }),
   ])
   const plan = Array.isArray(planRows) ? planRows[0] : null
   const features: string[] = Array.isArray(plan?.features) ? plan.features : []
@@ -229,7 +264,7 @@ Deno.serve(async (req) => {
   const hist = ((sessions || []) as Session[]).slice(0, 8)
   const week = Array.isArray(weekly) ? weekly[0] : null
   const context = [
-    `Hoje: ${today}. Aluno: ${clip(profile.display_name, 80) || 'aluno'}. Plano: ${clip(plan?.name, 40) || 'Grátis'}.`,
+    `Hoje: ${today} (${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(today + 'T12:00:00Z').getUTCDay()]}). Agora: ${new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}. Aluno: ${clip(profile.display_name, 80) || 'aluno'}. Plano: ${clip(plan?.name, 40) || 'Grátis'}.`,
     goalRow?.goal ? `Objetivo informado no cadastro: ${clip(goalRow.goal, 80)}.` : '',
     `Questionário de saúde: ${health === 'liberado' ? 'respondido, sem restrições' : health === 'procure_profissional' ? 'respondeu "sim" em alguma pergunta (começar com profissional)' : 'não respondido'}.`,
     ...['treino', 'dieta'].map((k) => { const p = current(k); return p ? `${k === 'treino' ? 'Treino' : 'Dieta'} atual: "${p.title}"\n${planText(p)}` : `Sem ${k} em uso.` }),
@@ -237,6 +272,7 @@ Deno.serve(async (req) => {
     ...['treino', 'dieta'].map((k) => { const d = draftOf(k); return d ? `Rascunho de ${k} (ainda não usado): "${d.title}"\n${planText(d)}` : '' }),
     hist.length ? `Últimos treinos registrados:\n${hist.map(sessionText).join('\n')}` : 'Nenhum treino registrado ainda.',
     week ? `Rotina da semana de ${week.week_start}: ${clip(week.content?.summary, 300)}` : '',
+    agendaText((agenda || []) as AgendaRow[]),
     (radar || []).length ? 'Radar 369 (estudos recentes):\n' + (radar || []).map((r) => `- [${AREA_NAMES[r.specialty] || r.specialty}] ${clip(r.title_pt, 160)} (${r.evidence}${r.pub_year ? ', ' + r.pub_year : ''}): ${clip(r.summary_pt, 300)}${r.practice_pt ? ` Na prática: ${clip(r.practice_pt, 200)}` : ''}`).join('\n') : 'Radar 369: sem estudos ainda.',
   ].filter(Boolean).join('\n\n')
 
@@ -261,10 +297,19 @@ Deno.serve(async (req) => {
   }
 
   // Grava com o login do aluno (o banco confere plano, questionário e revisão do profissional).
-  const results: { type: string; plan_id: string | null; status: string; kind?: string; title?: string; routine?: unknown; week_start?: string; error?: string }[] = []
+  const results: { type: string; plan_id: string | null; status: string; kind?: string; title?: string; routine?: unknown; week_start?: string; day?: string; time?: string; reminders?: number[]; error?: string }[] = []
   for (const a of (Array.isArray(out.actions) ? out.actions : []).slice(0, 3) as Record<string, unknown>[]) {
     const type = String(a.type)
     if (!(ACTION_TYPES as readonly string[]).includes(type)) continue
+    if (type === 'compromisso') {
+      const ev = normalizeEvent(a.event, today)
+      if (ev.title.length < 2 || !ev.day) { results.push({ type, plan_id: null, status: 'erro', error: 'Faltou o nome ou o dia do compromisso.' }); continue }
+      const { data, error } = await user.rpc('save_planner_event', { p_id: null, p_title: ev.title, p_category: ev.category, p_day: ev.day, p_time: ev.time || null, p_duration: ev.duration,
+        p_notes: ev.notes || null, p_repeat: ev.repeat, p_repeat_until: ev.until, p_reminders: ev.reminders })
+      results.push({ type, plan_id: typeof data === 'string' && uuid.test(data) ? data : null, status: error ? 'erro' : 'agendado', title: ev.title, day: ev.day, time: ev.time, reminders: ev.reminders,
+        error: error ? (error.message && error.message.length < 160 ? error.message : 'Não foi possível marcar.') : undefined })
+      continue
+    }
     if (type === 'rotina') {
       if (!can.rotina) { results.push({ type, plan_id: null, status: 'erro', error: 'A rotina da semana faz parte dos planos Pro e Premium.' }); continue }
       const routine = normalizeRoutine(a.routine), week_start = mondayOf(today)

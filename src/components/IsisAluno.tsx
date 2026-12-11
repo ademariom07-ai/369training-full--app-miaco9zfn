@@ -13,9 +13,11 @@ import {modalities,modeLabels,type Modality} from '@/lib/supabase/showcase'
 import {parqQuestions} from '@/lib/supabase/aiRoutine'
 import {listRoutines,publishRoutine,type Routine} from '@/lib/supabase/routines'
 import {myPlan,type MyPlan} from '@/lib/supabase/plans'
+import {deletePlannerEvent} from '@/lib/supabase/planner'
+import {REMINDERS} from '@/lib/planner'
 
 // Ísis do aluno: busca por compatibilidade (todos os planos), treino por voz (Básico em diante),
-// dieta a partir dos treinos e rotina da semana com o Radar 369 (Pro e Premium).
+// dieta a partir dos treinos e rotina da semana com o Radar 369 (Pro e Premium); marca compromissos no planner (todos os planos).
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
 const chip=(active:boolean)=>'min-h-11 rounded-full border px-3 py-2 text-sm '+(active?'border-[#33325a] bg-[#33325a] text-[#f7f6f2]':'border-[#dddee4] bg-white')
@@ -102,13 +104,32 @@ function PlanCard({result,onUsed}:{result:StudentResult,onUsed:()=>void}){
   {open&&(plan?<RoutineDisplay routine={plan} logs={[]} canLog={false}/>:!error&&<p role="status">Carregando…</p>)}
  </div>
 }
+// Compromisso que a Ísis marcou no planner (SQL 77): abrir o dia no planner ou desfazer.
+export function openPlannerDay(day:string){
+ try{window.history.pushState(null,'','?d='+day+'#agenda');window.dispatchEvent(new PopStateEvent('popstate'))}catch{window.location.assign('/acesso?d='+day+'#agenda')}
+ window.scrollTo?.({top:0})
+}
+function EventCard({result}:{result:StudentResult}){
+ const [state,setState]=useState<'ok'|'busy'|'desfeito'>('ok'),[error,setError]=useState('')
+ if(result.status==='erro'||!result.day)return <p className={card+' border-amber-300 bg-amber-50 text-sm'}>{result.error||'Não foi possível marcar o compromisso.'}</p>
+ async function undo(){if(!result.plan_id)return;setState('busy');setError('');try{await deletePlannerEvent(result.plan_id);setState('desfeito')}catch(err){setState('ok');setError(errorText(err,'Não foi possível desfazer.'))}}
+ const when=br(result.day)+(result.time?` às ${result.time}`:' (dia todo)'),alarms=(result.reminders||[]).map(m=>REMINDERS.find(r=>r.min===m)?.label||'').filter(Boolean).join(', ')
+ return <div className={card+' space-y-2 '+(state==='desfeito'?'opacity-60':'border-[#a5ce41]')}>
+  <p className="font-bold">📅 {state==='desfeito'?'Desfeito: ':'Na sua agenda: '}{result.title||'Compromisso'}</p>
+  <p className="text-sm">{when}{alarms?` · lembrete ${alarms}`:''}</p>
+  {state!=='desfeito'&&<div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={()=>openPlannerDay(result.day!)}>Ver no planner</Button>
+   {result.plan_id&&<Button type="button" variant="outline" disabled={state==='busy'} onClick={()=>void undo()}>Desfazer</Button>}</div>}
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+ </div>
+}
 function ResultCard({result,onUsed}:{result:StudentResult,onUsed:()=>void}){
+ if(result.type==='compromisso')return <EventCard result={result}/>
  if(result.type==='rotina')return result.status==='erro'||!result.routine?<p className={card+' border-amber-300 bg-amber-50 text-sm'}>{result.error||'Não foi possível montar a rotina.'}</p>:<WeeklyCard routine={result.routine} week={result.week_start}/>
  return <PlanCard result={result} onUsed={onUsed}/>
 }
 
 function suggestionsFor(plan:MyPlan|null){
- const base=['Monta meu treino da semana: 3 dias, 45 minutos, na academia.','Estou sem tempo: treino de 20 minutos em casa, sem equipamento.','Como foi minha semana de treinos?']
+ const base=['Monta meu treino da semana: 3 dias, 45 minutos, na academia.','Estou sem tempo: treino de 20 minutos em casa, sem equipamento.','Como foi minha semana de treinos?','Marca no meu planner: dentista sexta às 15h, com lembrete 1 hora antes.']
  if(plan&&(plan.source==='admin'||plan.features.includes('dieta_ia')))base.push('Monta uma dieta para os dias que eu treino.')
  if(plan&&(plan.source==='admin'||plan.features.includes('rotina_semanal')))base.push('Monta minha rotina da semana com as novidades do Radar.')
  return base

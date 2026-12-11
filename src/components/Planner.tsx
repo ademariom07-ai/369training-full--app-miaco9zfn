@@ -2,6 +2,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {Bell,CalendarPlus,Check,ChevronLeft,ChevronRight,Plus,Trash2} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
+import {VoiceButton,appendSaid} from '@/components/VoiceButton'
 import {CATEGORIES,MONTHS,REMINDERS,REPEATS,SOUNDS,WEEKDAYS,apptDetail,countsByDay,dueReminders,gridRange,monthGrid,playSound,plannerIcs,reminderText,sortDay,
  type PlannerCategory,type PlannerItem,type PlannerRepeat,type PlannerSound} from '@/lib/planner'
 import {deletePlannerEvent,myPlanner,plannerSettings,savePlannerEvent,savePlannerSettings,setPlannerDone,type PlannerForm} from '@/lib/supabase/planner'
@@ -64,10 +65,10 @@ export default function Planner({owner}:{owner:string}){
     {grid.map(c=>{const n=counts.get(c.iso),isSel=c.iso===selected,isToday=c.iso===today,past=c.iso<today,dots=(items||[]).filter(i=>i.day===c.iso).slice(0,3)
      return <button key={c.iso} type="button" role="gridcell" aria-selected={isSel} onClick={()=>{setSelected(c.iso);if(!c.inMonth)setYm({y:Number(c.iso.slice(0,4)),m:Number(c.iso.slice(5,7))-1})}}
       aria-label={`${longDay(c.iso)}${n?`, ${n.pending} de ${n.total} pendente(s)`:', sem compromissos'}`}
-      className={'relative flex min-h-12 flex-col items-center justify-start rounded-lg border p-1 text-sm '+(isSel?'border-[#1f2330] bg-[#1f2330] text-white ':isToday?'border-[#a5ce41] bg-[#f4f9e8] ':'border-transparent hover:bg-slate-50 ')+(c.inMonth?'':'opacity-40')}>
-      <span className={isToday&&!isSel?'font-extrabold':''}>{c.day}</span>
+      className={'relative flex min-h-12 flex-col items-center justify-start rounded-lg border p-1 text-sm '+(isSel?'border-2 border-[#1f2330] bg-white font-extrabold text-[#1f2330] shadow-sm ':isToday?'border-[#a5ce41] bg-[#f4f9e8] ':'border-transparent hover:bg-slate-50 ')+(c.inMonth?'':'opacity-40')}>
+      <span className={'text-[#1f2330] '+(isToday||isSel?'font-extrabold':'')}>{c.day}</span>
       {n&&n.pending>0&&<span className={'absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold '+(past?'bg-slate-400 text-white':'bg-[#e4572e] text-white')}>{n.pending}</span>}
-      {n&&n.pending===0&&<Check aria-hidden="true" className={'h-3.5 w-3.5 '+(isSel?'text-white':'text-[#4d6b14]')}/>}
+      {n&&n.pending===0&&<Check aria-hidden="true" className="h-3.5 w-3.5 text-[#4d6b14]"/>}
       {n&&n.pending>0&&<span className="mt-0.5 flex gap-0.5" aria-hidden="true">{dots.map((d,i)=><span key={i} className="h-1.5 w-1.5 rounded-full" style={{background:d.done?'#cbd5e1':CATEGORIES[d.category].color}}/>)}</span>}
      </button>})}
    </div>
@@ -104,7 +105,8 @@ function EventEditor({form,onCancel,onSaved}:{form:PlannerForm,onCancel:()=>void
  const toggleRem=(m:number)=>setF(v=>({...v,reminders:v.reminders.includes(m)?v.reminders.filter(x=>x!==m):[...v.reminders,m]}))
  return <div className={card+' space-y-3'} aria-label="Compromisso">
   <h3 className="text-lg font-extrabold">{f.id?'Editar compromisso':'Novo compromisso'}</h3>
-  <label className="block font-semibold">O quê<Input value={f.title} maxLength={80} placeholder="Ex.: Consulta no dentista" onChange={e=>setF({...f,title:e.target.value})}/></label>
+  <label className="block font-semibold">O quê<span className="flex gap-2"><Input value={f.title} maxLength={80} placeholder="Ex.: Consulta no dentista" onChange={e=>setF({...f,title:e.target.value})}/>
+   <VoiceButton label="Ditar o compromisso" onText={said=>setF(v=>({...v,title:appendSaid(v.title,said,80)}))}/></span></label>
   <fieldset><legend className="font-semibold">Categoria</legend><div className="mt-1 flex flex-wrap gap-2">{(Object.keys(CATEGORIES) as PlannerCategory[]).map(k=>
    <Button key={k} type="button" variant={f.category===k?'default':'outline'} aria-pressed={f.category===k} onClick={()=>setF({...f,category:k})}>{CATEGORIES[k].emoji} {CATEGORIES[k].label}</Button>)}</div></fieldset>
   <div className="grid gap-2 sm:grid-cols-3">
@@ -120,7 +122,9 @@ function EventEditor({form,onCancel,onSaved}:{form:PlannerForm,onCancel:()=>void
    <label className="block font-semibold">Repetir<select className={field} value={f.repeat} onChange={e=>setF({...f,repeat:e.target.value as PlannerRepeat})}>{(Object.keys(REPEATS) as PlannerRepeat[]).map(k=><option key={k} value={k}>{REPEATS[k]}</option>)}</select></label>
    {f.repeat!=='nao'&&<label className="block font-semibold">Até (opcional)<Input type="date" value={f.until} min={f.day} onChange={e=>setF({...f,until:e.target.value})}/></label>}
   </div>
-  <label className="block font-semibold">Observação<textarea className={field} rows={2} maxLength={300} value={f.notes} onChange={e=>setF({...f,notes:e.target.value})}/></label>
+  <label className="block font-semibold">Observação<span className="flex items-start gap-2"><textarea className={field} rows={2} maxLength={300} value={f.notes} onChange={e=>setF({...f,notes:e.target.value})}/>
+   <VoiceButton label="Ditar a observação" onText={said=>setF(v=>({...v,notes:appendSaid(v.notes,said,300)}))}/></span></label>
+  {!f.id&&<p className={muted}>Dica: peça à Ísis por voz, tipo “marca dentista sexta às 15h com lembrete 1 hora antes”, e ela preenche tudo.</p>}
   {error&&<p role="alert">{error}</p>}
   <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy} onClick={()=>void save()}>{busy?'Salvando…':'Salvar'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button></div>
  </div>

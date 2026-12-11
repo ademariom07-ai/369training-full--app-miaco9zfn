@@ -2,13 +2,26 @@
 import React,{act} from 'react'
 import {createRoot,type Root} from 'react-dom/client'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-const api=vi.hoisted(()=>({prefs:vi.fn(),match:vi.fn(),health:vi.fn(),saveHealth:vi.fn(),weekly:vi.fn(),ask:vi.fn(),plan:vi.fn()}))
+const api=vi.hoisted(()=>({prefs:vi.fn(),match:vi.fn(),health:vi.fn(),saveHealth:vi.fn(),weekly:vi.fn(),ask:vi.fn(),plan:vi.fn(),delEvent:vi.fn()}))
 vi.mock('@/lib/supabase/isisAluno',async orig=>({...(await orig() as object),myMatchPreferences:api.prefs,matchProfessionals:api.match,myHealthCheck:api.health,
  saveHealthCheck:api.saveHealth,myWeeklyRoutines:api.weekly,askStudentIsis:api.ask}))
 vi.mock('@/lib/supabase/plans',async orig=>({...(await orig() as object),myPlan:api.plan}))
+vi.mock('@/lib/supabase/planner',async orig=>({...(await orig() as object),deletePlannerEvent:api.delEvent}))
 import IsisAluno from './IsisAluno'
 import {parseStudentResponse,parseWeekly} from '@/lib/supabase/isisAluno'
 import {roleMenu} from './RoleHome'
+import {readFileSync} from 'node:fs'
+import ts from 'typescript'
+
+type EdgeFns={normalizeEvent:(raw:unknown,today:string)=>{title:string,category:string,day:string,time:string,duration:number|null,repeat:string,until:string|null,reminders:number[],notes:string},
+ agendaText:(rows:{source:string,day:string,start_time:string|null,title:string,category:string,done:boolean,repeat:string}[])=>string}
+function loadEdge():EdgeFns{
+ const src=readFileSync('supabase/functions/isis-aluno/index.ts','utf8').replace(/^import .*$/gm,'')
+ const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+ const module={exports:{} as EdgeFns}
+ new Function('module','exports','Deno',code)(module,module.exports,{env:{get:()=>''},serve:()=>undefined})
+ return module.exports
+}
 
 const owner='11111111-1111-4111-8111-111111111111'
 const plan=(o:object)=>({audience:'aluno',tier:'basico',name:'Básico',source:'assinatura',valid_until:null,trial_ends_at:null,coefficient:1,ai_quota:10,ai_used:2,ai_credits:0,
@@ -53,4 +66,26 @@ it('lê só respostas no formato e rotina válida',()=>{
   {type:'apagar'},{type:'dieta',plan_id:'x',status:'erro',error:'A dieta pela Ísis faz parte dos planos Pro e Premium.'}]})
  expect(r.results).toHaveLength(2);expect(r.results[0].routine?.days).toHaveLength(1);expect(r.results[1].plan_id).toBeNull()
  expect(parseWeekly({days:[]})).toBeNull()
+})
+
+it('a Ísis marca compromisso no planner e o aluno pode desfazer',async()=>{
+ api.plan.mockResolvedValue(plan({}));api.delEvent.mockResolvedValue(undefined)
+ api.ask.mockResolvedValue({reply:'Marquei!',results:[{type:'compromisso',plan_id:'33333333-3333-4333-8333-333333333333',status:'agendado',title:'Dentista',day:'2026-12-18',time:'15:00',reminders:[60]}]})
+ await act(async()=>root.render(<IsisAluno {...props}/>))
+ await act(async()=>button('Marca no meu planner').click())
+ expect(host.textContent).toContain('📅 Na sua agenda: Dentista');expect(host.textContent).toContain('18/12 às 15:00 · lembrete 1 h antes')
+ await act(async()=>button('Desfazer').click())
+ expect(api.delEvent).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333');expect(host.textContent).toContain('Desfeito: Dentista')
+})
+it('lê o compromisso e a função limpa o que a IA devolve',()=>{
+ const r=parseStudentResponse({reply:'ok',results:[{type:'compromisso',plan_id:'33333333-3333-4333-8333-333333333333',status:'agendado',title:'Água',day:'2026-12-12',time:'10:00',reminders:[30,99]},
+  {type:'compromisso',status:'erro',error:'Faltou o dia.'}]})
+ expect(r.results[0]).toMatchObject({type:'compromisso',day:'2026-12-12',time:'10:00',reminders:[30]});expect(r.results[1].status).toBe('erro')
+ const {normalizeEvent,agendaText}=loadEdge()
+ expect(normalizeEvent({title:' Dentista ',category:'consulta',day:'2026-12-18',time:'15:00',duration:60,repeat:'nao',until:'',reminders:[60,60,7],notes:''},'2026-12-11'))
+  .toMatchObject({title:'Dentista',category:'consulta',day:'2026-12-18',time:'15:00',duration:60,until:null,reminders:[60]})
+ const bad=normalizeEvent({title:'X',category:'festa',day:'2026-12-01',time:'25:00',duration:0,repeat:'anual',reminders:[30]},'2026-12-11')
+ expect(bad).toMatchObject({category:'outro',day:'',time:'',duration:null,repeat:'nao',reminders:[]})
+ expect(agendaText([])).toContain('nada marcado')
+ expect(agendaText([{source:'atendimento',day:'2026-12-15',start_time:'09:00',title:'Avaliação',category:'consulta',done:false,repeat:'nao'}])).toContain('2026-12-15 09:00 · Avaliação (atendimento com o profissional)')
 })
