@@ -61,7 +61,9 @@ self.addEventListener('push', event => {
   const title = data.title || '369 WELLNESS'
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '', icon: '/assets/pwa/icon-192.png', badge: '/assets/pwa/icon-192.png',
-    tag: data.tag || undefined, renotify: !!data.tag, data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/acesso' },
+    tag: data.tag || undefined, renotify: !!data.tag, vibrate: [200, 100, 200],
+    // Lembrete do planner fica na tela até a pessoa tocar.
+    requireInteraction: data.tag === 'planner', data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/acesso' },
   }))
 })
 self.addEventListener('notificationclick', event => {

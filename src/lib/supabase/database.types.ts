@@ -1005,6 +1005,18 @@ export type Database = {
       admin_ranking_settings: { Args: Record<string, never>; Returns: { ciencia: number; web: number; plataforma: number; min_profissionais: number }[] }
       admin_set_ranking_settings: { Args: { p_ciencia: number; p_web: number; p_plataforma: number; p_min: number }; Returns: number }
       ranking_suggestions: { Args: Record<string, never>; Returns: { name: string; pros: number }[] }
+      my_planner: {
+        Args: { p_from: string; p_to: string }
+        Returns: { ref: string; source: string; day: string; start_time: string | null; duration_min: number | null; title: string; category: string; notes: string | null; done: boolean; reminders: number[]; repeat: string; repeat_until: string | null; base_day: string | null; detail: string | null }[]
+      }
+      save_planner_event: {
+        Args: { p_id: string | null; p_title: string; p_category: string; p_day: string; p_time: string | null; p_duration: number | null; p_notes: string | null; p_repeat: string; p_repeat_until: string | null; p_reminders: number[] }
+        Returns: string
+      }
+      delete_planner_event: { Args: { p_id: string }; Returns: undefined }
+      set_planner_done: { Args: { p_ref: string; p_day: string; p_done: boolean }; Returns: undefined }
+      my_planner_settings: { Args: Record<string, never>; Returns: { appt_reminders: number[]; sound: string }[] }
+      save_planner_settings: { Args: { p_appt: number[]; p_sound: string }; Returns: undefined }
       save_my_gyms: {
         Args: { p_gyms: Json }
         Returns: string

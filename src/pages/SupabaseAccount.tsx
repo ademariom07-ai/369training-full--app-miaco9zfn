@@ -37,6 +37,8 @@ const AiRoutine=lazy(()=>import('@/components/AiRoutine'))
 const Isis=lazy(()=>import('@/components/Isis'))
 const IsisAluno=lazy(()=>import('@/components/IsisAluno'))
 const ProRoutineAutomation=lazy(()=>import('@/components/RoutineAutomation'))
+const Planner=lazy(()=>import('@/components/Planner'))
+const PlannerAlarm=lazy(()=>import('@/components/Planner').then(m=>({default:m.PlannerAlarm})))
 const StudentRoutineAutomation=lazy(()=>import('@/components/RoutineAutomation').then(m=>({default:m.StudentRoutineAutomation})))
 const MyPoints=lazy(()=>import('@/components/Points'))
 const AdminPoints=lazy(()=>import('@/components/Points').then(m=>({default:m.AdminPoints})))
@@ -225,7 +227,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    cadastro:()=><>{kind==='parceiro'&&<PartnerVerification key={'pv'+profile.id} owner={profile.id} onGoProfile={()=>openView('perfil')}/>}{(kind==='parceiro'||kind==='parceiro_pendente')&&<ProfessionalRegistrations key={'reg'+profile.id} owner={profile.id} disabled={busy}/>}{panel(applications)}</>,
    verificacoes:()=>panel(<AdminVerifications key={'av'+profile.id} owner={profile.id}/>),
    'meus-videos':()=>panel(<ProfessionalVideos key={'myvideos'+profile.id} owner={profile.id} disabled={busy}/>),
-   agenda:()=>kind==='parceiro'?panel(<PlanGate key={'pga'+profile.id} feature="agenda" onUpgrade={()=>openView('plano')}><ProAgenda key={'ag'+profile.id} owner={profile.id} students={links.map(l=>({student_id:l.student_id,participant_name:l.participant_name,state:l.state}))}/></PlanGate>):kind==='aluno'?panel(<PlanGate key={'pga'+profile.id} feature="agenda" onUpgrade={()=>openView('plano')}><MyAppointments key={'ma'+profile.id} owner={profile.id} pros={links.filter(l=>l.state==='active').map(l=>({id:l.professional_id,name:l.participant_name||'seu profissional'}))}/></PlanGate>):panel(reservations),
+   agenda:()=>kind==='parceiro'?panel(<PlanGate key={'pga'+profile.id} feature="agenda" onUpgrade={()=>openView('plano')}><ProAgenda key={'ag'+profile.id} owner={profile.id} students={links.map(l=>({student_id:l.student_id,participant_name:l.participant_name,state:l.state}))}/></PlanGate>):kind==='aluno'?panel(<PlanGate key={'pga'+profile.id} feature="agenda" onUpgrade={()=>openView('plano')}><Planner key={'pl'+profile.id} owner={profile.id}/><div className="mt-6"/><MyAppointments key={'ma'+profile.id} owner={profile.id} pros={links.filter(l=>l.state==='active').map(l=>({id:l.professional_id,name:l.participant_name||'seu profissional'}))}/></PlanGate>):panel(reservations),
    // Admin
    aprovacoes:()=><><PendingVideosNotice key={'pendingA'+profile.id} owner={profile.id} onOpen={()=>openView('feed')}/>{panel(applications)}</>,
    feed:()=>panel(<AdminVideoReview key={'review'+profile.id} owner={profile.id} disabled={busy}/>),
@@ -238,7 +240,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
   return <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900"><RoleShell profile={profile} specialty={specialty} view={current} onView={id=>{if(id!=='mensagens')setChatWith(null);if(id==='alunos')setHubStudent(null);openView(id)}} badges={{...menuCounts,mensagens:unread,perfil:pendings.length}} busy={busy} onRefresh={()=>void controller.current?.refresh()} onLogout={logout}>
    {(state.error||message||notice)&&<div className="space-y-2">{alerts}</div>}
    <section aria-label={current} className="space-y-5"><Suspense fallback={<p role="status">Carregando…</p>}>{kind==='admin'?views[current]():<LegalGate key={'gate'+profile.id+profile.role+String(profile.approved)} owner={profile.id} onLogout={logout} refuseSlot={<DeleteMyAccount key={'delg'+profile.id} role={profile.role==='profissional'?'profissional':'aluno'}/>}>{views[current]()}</LegalGate>}</Suspense></section>
-   {kind==='aluno'&&<Suspense fallback={null}><HydrationReminder key={'hr'+profile.id}/></Suspense>}
+   {kind==='aluno'&&<Suspense fallback={null}><HydrationReminder key={'hr'+profile.id}/><PlannerAlarm key={'pla'+profile.id} owner={profile.id}/></Suspense>}
   </RoleShell></main>
  }
  return <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-900"><div className="mx-auto max-w-3xl space-y-5"><a href="/" className="text-blue-700">369 WELLNESS · Voltar ao início</a><h1 className="text-2xl font-bold">Sua conta</h1>
