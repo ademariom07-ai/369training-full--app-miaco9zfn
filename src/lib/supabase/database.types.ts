@@ -995,15 +995,16 @@ export type Database = {
       ranking_role: { Args: Record<string, never>; Returns: string }
       list_exercise_ranking: {
         Args: { p_muscle: string | null }
-        Returns: { id: string; muscle: string; name: string; library_id: string | null; score: number; place: number | null; why: string; tip: string; mistake: string; evidence: string; sources: Json; status: string; review_note: string | null; reviewer_name: string; reviewed_at: string | null; updated_at: string }[]
+        Returns: { id: string; muscle: string; name: string; aliases: string[]; library_id: string | null; score: number | null; place: number | null; science_score: number | null; web_score: number | null; platform_score: number | null; platform_pros: number; why: string; tip: string; mistake: string; evidence: string; sources: Json; web_sources: Json; origin: string; status: string; web_updated_at: string | null; updated_at: string }[]
       }
       save_exercise_ranking: {
-        Args: { p_id: string | null; p_muscle: string; p_name: string; p_score: number; p_why: string; p_tip: string; p_mistake: string; p_evidence: string; p_sources: Json }
+        Args: { p_id: string | null; p_muscle: string; p_name: string; p_aliases: string[]; p_science: number | null; p_why: string; p_tip: string; p_mistake: string; p_evidence: string; p_sources: Json }
         Returns: string
       }
-      set_exercise_ranking_status: { Args: { p_id: string; p_action: string; p_note: string | null }; Returns: undefined }
-      admin_ranking_reviewers: { Args: Record<string, never>; Returns: { user_id: string; display_name: string; credential: string; reviewer: boolean }[] }
-      admin_set_ranking_reviewer: { Args: { p_user: string; p_on: boolean }; Returns: undefined }
+      hide_exercise_ranking: { Args: { p_id: string; p_hide: boolean }; Returns: undefined }
+      admin_ranking_settings: { Args: Record<string, never>; Returns: { ciencia: number; web: number; plataforma: number; min_profissionais: number }[] }
+      admin_set_ranking_settings: { Args: { p_ciencia: number; p_web: number; p_plataforma: number; p_min: number }; Returns: number }
+      ranking_suggestions: { Args: Record<string, never>; Returns: { name: string; pros: number }[] }
       save_my_gyms: {
         Args: { p_gyms: Json }
         Returns: string

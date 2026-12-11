@@ -57,15 +57,16 @@ function nextMonday() {
 // Divisão (SQL 71): fichas A a F em rodízio pelos dias; FB = corpo todo. "auto": a IA escolhe.
 const SPLITS = ['auto', 'FB', 'A', 'AB', 'ABC', 'ABCD', 'ABCDE', 'ABCDEF']
 const MUSCLES = ['Peito', 'Costas', 'Ombros', 'Bíceps', 'Tríceps', 'Quadríceps', 'Posteriores de coxa', 'Glúteos', 'Panturrilhas', 'Abdômen e core']
-// Ranking 369 (SQL 75): grupos da ênfase → músculos do ranking. Só entra o que foi revisado e publicado.
+// Ranking 369 (SQL 75/76): grupos da ênfase → músculos do ranking. Só entra o que tem nota e não está oculto.
 const EMPHASIS_MUSCLES: Record<string, string[]> = { 'Peito': ['peitoral'], 'Costas': ['dorsal', 'trapezio'], 'Ombros': ['deltoide_lateral', 'deltoide_anterior', 'deltoide_posterior'], 'Bíceps': ['biceps'],
   'Tríceps': ['triceps'], 'Quadríceps': ['quadriceps'], 'Posteriores de coxa': ['posteriores'], 'Glúteos': ['gluteo_maximo', 'gluteo_medio'], 'Panturrilhas': ['panturrilha'], 'Abdômen e core': ['abdomen', 'obliquos', 'lombar'] }
-type RankRow = { muscle: string; name: string; score: number; tip: string }
+type RankRow = { muscle: string; name: string; score: number | null; tip: string }
 export function rankingText(rows: RankRow[]) {
   if (!rows.length) return ''
   const by = new Map<string, RankRow[]>()
-  for (const r of [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))) by.set(r.muscle, [...(by.get(r.muscle) || []), r])
-  return '\nRANKING 369 (exercícios mais bem avaliados para a ênfase, revisados por profissional; prefira estes):\n' +
+  for (const r of rows.filter((x) => typeof x.score === 'number').sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.name.localeCompare(b.name))) by.set(r.muscle, [...(by.get(r.muscle) || []), r])
+  if (!by.size) return ''
+  return '\nRANKING 369 (exercícios mais bem avaliados para a ênfase por pesquisas, profissionais da web e da 369; prefira estes):\n' +
     [...by].map(([m, list]) => `${m}: ` + list.slice(0, 4).map((r, i) => `${i + 1}º ${clip(r.name, 80)} (${r.score}) — ${clip(r.tip, 140)}`).join('; ')).join('\n')
 }
 type Style = { rules: string; favorites: string[]; avoid: string[]; models: { name: string; text: string }[] }
@@ -268,7 +269,7 @@ Deno.serve(async (req) => {
   const split = SPLITS.includes(String(a.split)) ? String(a.split) : 'auto'
   // Ranking 369 dos músculos da ênfase (publicado). Sem a tabela ainda, segue sem.
   const emphasisMuscles = body.kind === 'treino' && Array.isArray(a.emphasis) ? a.emphasis.filter((m) => MUSCLES.includes(m)).flatMap((m) => EMPHASIS_MUSCLES[m] || []) : []
-  const { data: rankRows } = emphasisMuscles.length ? await service.from('exercise_rankings').select('muscle,name,score,tip').eq('status', 'publicado').in('muscle', emphasisMuscles) : { data: [] }
+  const { data: rankRows } = emphasisMuscles.length ? await service.from('exercise_rankings').select('muscle,name,score,tip').eq('status', 'publicado').not('score', 'is', null).in('muscle', emphasisMuscles) : { data: [] }
   const ranking = rankingText((rankRows || []) as RankRow[])
 
   const client = new Anthropic({ apiKey, timeout: 120_000, maxRetries: 1 })

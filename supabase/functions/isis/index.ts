@@ -195,13 +195,14 @@ export function checkinText(rows: CheckRow[]) {
     return `  ${r.period_start.split('-').reverse().slice(0, 2).join('/')} "${clip(r.title, 60)}"${r.seen_at ? '' : ' [ainda não visto pelo profissional]'}: ${parts.join('; ')}`
   }).join('\n')
 }
-// Ranking 369 de exercícios (SQL 75): os 3 primeiros de cada músculo, só o que foi revisado e publicado.
-type RankRow = { muscle: string; name: string; score: number }
+// Ranking 369 de exercícios (SQL 75/76): os 3 primeiros de cada músculo (ciência, profissionais da web e da 369).
+type RankRow = { muscle: string; name: string; score: number | null }
 export function rankingBlock(rows: RankRow[]) {
   if (!rows.length) return ''
   const by = new Map<string, RankRow[]>()
-  for (const r of [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))) by.set(r.muscle, [...(by.get(r.muscle) || []), r])
-  return 'RANKING 369 DE EXERCÍCIOS (nota 0-100, revisado por profissional):\n' + [...by].map(([m, l]) => `- ${m}: ` + l.slice(0, 3).map((r, i) => `${i + 1}º ${clip(r.name, 60)} (${r.score})`).join('; ')).join('\n') + '\n\n'
+  for (const r of rows.filter((x) => typeof x.score === 'number').sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.name.localeCompare(b.name))) by.set(r.muscle, [...(by.get(r.muscle) || []), r])
+  if (!by.size) return ''
+  return 'RANKING 369 DE EXERCÍCIOS (nota 0-100: pesquisa científica + profissionais da web + profissionais da 369):\n' + [...by].map(([m, l]) => `- ${m}: ` + l.slice(0, 3).map((r, i) => `${i + 1}º ${clip(r.name, 60)} (${r.score})`).join('; ')).join('\n') + '\n\n'
 }
 type ChargeRow = { student_id: string; due_on: string; amount_cents: number }
 export function chargeText(rows: ChargeRow[], today: string) {
@@ -460,7 +461,7 @@ Deno.serve(async (req) => {
   // "Meu jeito de prescrever" (SQL 71): regras, preferidos, "não uso", modelos e academias do profissional.
   const { data: styleRows } = planKind === 'treino' ? await user.rpc('my_prescription_style') : { data: null }
   const styleText = styleBlock(Array.isArray(styleRows) ? styleRows[0] : null)
-  const { data: rankRows } = planKind === 'treino' ? await service.from('exercise_rankings').select('muscle,name,score').eq('status', 'publicado') : { data: [] }
+  const { data: rankRows } = planKind === 'treino' ? await service.from('exercise_rankings').select('muscle,name,score').eq('status', 'publicado').not('score', 'is', null) : { data: [] }
   const rankText = rankingBlock((rankRows || []) as RankRow[])
   const services = ((svcRows || []) as Service[]).filter((s) => s.active)
   const appts = ((apptRows || []) as Appt[]).filter((a) => a.status === 'aguardando_sinal' || a.status === 'confirmado')

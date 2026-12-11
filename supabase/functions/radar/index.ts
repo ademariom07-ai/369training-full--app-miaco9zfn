@@ -1,5 +1,7 @@
 // 369 WELLNESS · Edge Function "radar": Radar 369 — estudos científicos recentes do PubMed, resumidos em português.
 // Chamada toda semana pelo agendador do banco (x-cron-token) ou pelo admin logado ("Atualizar agora").
+// Modo ranking ({"modo":"ranking"}, SQL 76): todo dia pesquisa na web 1 músculo do Ranking 369 (estudos científicos e
+// recomendações de profissionais reconhecidos) e grava as notas com os links. O admin pode pedir um músculo agora.
 // Publique com o nome "radar" (minúsculo) e DESLIGUE "Verify JWT with legacy secret" (a função confere quem chama).
 // Segredos: os mesmos da Ísis (ANTHROPIC_API_KEY, ROUTINE_MODEL). Fonte: PubMed E-utilities (gratuito, oficial).
 import Anthropic from 'npm:@anthropic-ai/sdk@1.10.0'
@@ -53,6 +55,60 @@ export function summariesFromJson(json: { result?: Record<string, unknown> }) {
   return uids.map((u) => r[u] as Summary).filter((s) => s && s.uid && s.title)
 }
 
+// ---------- Ranking 369 (SQL 76): pesquisa na web ----------
+export const RANKING_MUSCLES: Record<string, string> = { peitoral: 'peitoral', dorsal: 'costas (grande dorsal)', trapezio: 'trapézio', deltoide_anterior: 'ombro, parte da frente (deltoide anterior)',
+  deltoide_lateral: 'ombro, parte lateral (deltoide lateral)', deltoide_posterior: 'ombro, parte de trás (deltoide posterior)', biceps: 'bíceps', triceps: 'tríceps', antebraco: 'antebraço',
+  abdomen: 'abdômen (reto abdominal)', obliquos: 'oblíquos', lombar: 'lombar (eretores da coluna)', gluteo_maximo: 'glúteo máximo', gluteo_medio: 'glúteo médio', quadriceps: 'quadríceps',
+  posteriores: 'posteriores de coxa', panturrilha: 'panturrilha' }
+type RankSource = { title: string; ref: string; url: string }
+export type RankingOut = { name: string; aliases: string[]; science_score: number | null; sources: RankSource[]; web_score: number | null; web_sources: RankSource[];
+  evidence: string; why: string; tip: string; mistake: string; from_platform: boolean }
+const RANKING_SYSTEM = `Você pesquisa para o "Ranking 369 de exercícios", usado por profissionais de educação física no Brasil e pela assistente Ísis.
+Para o músculo pedido, use a busca na web e avalie os exercícios por DUAS fontes separadas:
+1. Pesquisa científica: estudos (PubMed, revistas científicas, revisões sistemáticas) sobre ativação, hipertrofia ou força desse músculo. Dê "science_score" de 0 a 100 e "sources" (até 3) com título do estudo, referência curta (autor, revista, ano) e link. Sem estudo encontrado: science_score null e sources [].
+2. Profissionais da web: o quanto profissionais reconhecidos (treinadores com formação, fisioterapeutas, divulgadores de ciência do esporte, entidades como ACSM, NSCA, CONFEF) recomendam o exercício para esse músculo. Dê "web_score" de 0 a 100 e "web_sources" (até 3) com título da página, nome do site ou autor e link.
+Avalie os exercícios que já estão no ranking (use o nome EXATAMENTE como veio). Avalie também as sugestões dos profissionais da plataforma que trabalham bem esse músculo ("from_platform": true) e, se valer, inclua até 2 exercícios novos muito recomendados. Para cada um, dê "aliases": até 4 outros nomes comuns no Brasil (ex.: "Supino reto", "Supino com barra").
+Para exercícios que NÃO estão no ranking, escreva em português do Brasil, simples: "why" (por que essa nota, até 300 letras), "tip" (o ajuste que faz diferença, até 200), "mistake" (o erro a evitar, até 200) e "evidence" ("forte", "moderada", "limitada" ou "pratica"). Para os que já estão, deixe esses textos vazios.
+Regras: use SOMENTE links que apareceram na sua busca; nunca invente estudo, autor ou link. Seja criterioso: nota alta só com boa evidência ou recomendação ampla. Não cite marcas nem nomes de pessoas físicas fora das referências.
+Responda no final APENAS com um JSON: {"items":[{"name":"","aliases":[],"science_score":null,"sources":[],"web_score":null,"web_sources":[],"evidence":"","why":"","tip":"","mistake":"","from_platform":false}]}`
+
+export function rankingPrompt(muscle: string, items: { name: string; hidden?: boolean }[], suggestions: { name: string; pros: number }[]) {
+  const listed = items.filter((i) => !i.hidden).map((i) => `- ${i.name}`).join('\n') || '(nenhum ainda)'
+  const sug = suggestions.slice(0, 15).map((s) => `- ${s.name} (${s.pros} profissionais)`).join('\n') || '(nenhuma)'
+  return `Músculo: ${RANKING_MUSCLES[muscle] || muscle}\n\nJá no ranking:\n${listed}\n\nMais prescritos pelos profissionais da plataforma e ainda fora do ranking (avalie só os que trabalham bem este músculo):\n${sug}`
+}
+// Pega o último objeto JSON do texto (a busca pode deixar texto antes).
+export function parseRankingJson(text: string): unknown[] {
+  const end = text.lastIndexOf('}')
+  for (let start = text.lastIndexOf('{"items"', end); start >= 0; start = text.lastIndexOf('{"items"', start - 1)) {
+    try { const v = JSON.parse(text.slice(start, end + 1)); if (Array.isArray(v?.items)) return v.items } catch { /* tenta o anterior */ }
+  }
+  try { const v = JSON.parse(text.slice(text.indexOf('{'), end + 1)); return Array.isArray(v?.items) ? v.items : [] } catch { return [] }
+}
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const score = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null)
+function cleanSources(v: unknown): RankSource[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((s) => {
+    const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>
+    const url = str(o.url, 500), title = str(o.title, 250)
+    return /^https:\/\/[^\s]+$/.test(url) && title.length >= 3 ? [{ title, ref: str(o.ref, 150), url }] : []
+  }).slice(0, 3)
+}
+export function cleanRankingItems(raw: unknown[]): RankingOut[] {
+  return raw.flatMap((x) => {
+    const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+    const name = str(o.name, 80)
+    if (name.length < 3) return []
+    const sources = cleanSources(o.sources), web_sources = cleanSources(o.web_sources)
+    const science_score = sources.length ? score(o.science_score) : null, web_score = score(o.web_score)
+    if (science_score === null && web_score === null) return []
+    return [{ name, aliases: (Array.isArray(o.aliases) ? o.aliases : []).map((a) => str(a, 80)).filter((a) => a.length >= 3).slice(0, 4), science_score, sources, web_score, web_sources,
+      evidence: ['forte', 'moderada', 'limitada', 'pratica'].includes(String(o.evidence)) ? String(o.evidence) : '', why: str(o.why, 500), tip: str(o.tip, 300), mistake: str(o.mistake, 300),
+      from_platform: o.from_platform === true }]
+  }).slice(0, 20)
+}
+
 const SYSTEM = `Você escreve o "Radar 369" para profissionais de saúde e bem-estar (educação física, nutrição, fisioterapia, psicologia, artes marciais) no Brasil.
 Para cada estudo recebido (título e resumo originais do PubMed), escreva em português do Brasil, claro e sem exagero:
 - title_pt: título traduzido e curto (até 140 caracteres).
@@ -99,7 +155,42 @@ Deno.serve(async (req) => {
   if (!allowed) return json(401, { message: 'Não autorizado.' })
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return json(503, { message: 'A IA ainda não foi configurada.' })
-  const ai = new Anthropic({ apiKey, timeout: 90_000, maxRetries: 1 })
+  const body = (await req.json().catch(() => ({}))) as { modo?: string; musculo?: string }
+  const ai = new Anthropic({ apiKey, timeout: body.modo === 'ranking' ? 140_000 : 90_000, maxRetries: body.modo === 'ranking' ? 0 : 1 })
+
+  // Modo ranking: 1 músculo por chamada (a busca na web demora).
+  if (body.modo === 'ranking') {
+    const muscle = typeof body.musculo === 'string' && body.musculo in RANKING_MUSCLES ? body.musculo : null
+    const { data: next, error: nextErr } = await db.rpc('ranking_worker_next', { p_muscle: muscle, p_limit: 1 })
+    if (nextErr) return json(503, { message: 'Aplique o SQL 76 no Supabase antes de pesquisar o ranking.' })
+    const plan = (next || {}) as { muscles?: { muscle: string; items: { name: string; hidden?: boolean }[] }[]; suggestions?: { name: string; pros: number }[] }
+    const ranking: Record<string, number | string> = {}
+    // Busca com filtro dinâmico nos modelos que têm; no Haiku, a busca simples.
+    const search = MODEL === 'claude-haiku-5-5' ? { type: 'web_search_20250305' as const, name: 'web_search' as const, max_uses: 6 } : { type: 'web_search_20260209' as const, name: 'web_search' as const, max_uses: 6 }
+    for (const m of plan.muscles || []) {
+      try {
+        const messages: { role: 'user' | 'assistant'; content: unknown }[] = [{ role: 'user', content: rankingPrompt(m.muscle, m.items || [], plan.suggestions || []) }]
+        let text = ''
+        const t0 = Date.now()
+        for (let turn = 0; turn < 3; turn++) {
+          // deno-lint-ignore no-explicit-any
+          const msg: any = await ai.beta.messages.create({ model: MODEL, max_tokens: 12000, system: RANKING_SYSTEM, tools: [search], messages } as any)
+          text = (msg.content as { type: string; text?: string }[]).flatMap((b) => (b.type === 'text' && b.text ? [b.text] : [])).join('')
+          // Pausa da busca: continua, mas sem passar do tempo da função.
+          if (msg.stop_reason !== 'pause_turn' || Date.now() - t0 > 80_000) break
+          messages.push({ role: 'assistant', content: msg.content })
+        }
+        const items = cleanRankingItems(parseRankingJson(text))
+        const { data: saved, error } = await db.rpc('ranking_worker_save', { p_muscle: m.muscle, p_items: items })
+        if (error) throw new Error(error.message)
+        ranking[m.muscle] = typeof saved === 'number' ? saved : 0
+      } catch (err) {
+        console.error('ranking', m.muscle, err instanceof Error ? err.message : String(err))
+        ranking[m.muscle] = 'erro'
+      }
+    }
+    return json(200, { ranking })
+  }
 
   const report: Record<string, number | string> = {}
   for (const [specialty, s] of Object.entries(SEARCHES)) {
