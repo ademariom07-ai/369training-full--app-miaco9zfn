@@ -65,10 +65,19 @@ export function takeMpReturn(){
   return id&&/^\d{1,20}$/.test(id)?{payment_id:id,reference:ref}:null}catch{return null}
 }
 export async function confirmMpReturn(ret:{payment_id:string,reference:string|null},plano:boolean,client:Client=getSupabaseClient()){
+ // Mensalidade da consultoria (SQL 74) vem com "mens:<id>".
+ if(ret.reference?.startsWith('mens:')){const id=ret.reference.slice(5);if(!/^[0-9a-f-]{36}$/i.test(id))return
+  try{await verifiedIdentity(client);await client.functions.invoke('pagamentos',{body:{acao:'conferir',payment_id:ret.payment_id,charge_id:id}})}catch{/* o aviso automático ainda confirma */}
+  return}
  // Pedido pago à 369 (plano, créditos ou reserva do agendamento) vem com "ord:<id>".
  if(ret.reference?.startsWith('ord:'))plano=true
  if(!plano&&!(ret.reference&&/^[0-9a-f-]{36}$/i.test(ret.reference)))return
  try{await verifiedIdentity(client);await client.functions.invoke('pagamentos',{body:plano?{acao:'conferir',payment_id:ret.payment_id,plano:true}:{acao:'conferir',payment_id:ret.payment_id,appointment_id:ret.reference}})}catch{/* o aviso automático ainda confirma */}
+}
+// Aluno paga a mensalidade da consultoria pelo app (Mercado Pago do profissional).
+export async function payCoachingFee(chargeId:string,client:Client=getSupabaseClient()){
+ if(!/^[0-9a-f-]{36}$/i.test(chargeId))throw Error('Mensalidade inválida.')
+ return invoke({acao:'mensalidade',charge_id:chargeId},'Não foi possível abrir o pagamento.',client)
 }
 // Lê e limpa o aviso de volta do provedor (?mp=ok, ?pagamento=ok) do endereço.
 export function takeReturnFlag(name:'mp'|'pagamento'|'plano'){

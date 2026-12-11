@@ -36,6 +36,8 @@ const ProRoutines=lazy(()=>import('@/components/Routines').then(m=>({default:m.P
 const AiRoutine=lazy(()=>import('@/components/AiRoutine'))
 const Isis=lazy(()=>import('@/components/Isis'))
 const IsisAluno=lazy(()=>import('@/components/IsisAluno'))
+const ProRoutineAutomation=lazy(()=>import('@/components/RoutineAutomation'))
+const StudentRoutineAutomation=lazy(()=>import('@/components/RoutineAutomation').then(m=>({default:m.StudentRoutineAutomation})))
 const MyPoints=lazy(()=>import('@/components/Points'))
 const AdminPoints=lazy(()=>import('@/components/Points').then(m=>({default:m.AdminPoints})))
 const ContentLibrary=lazy(()=>import('@/components/Contents'))
@@ -89,7 +91,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  const [fullName,setFullName]=useState(''),[phone,setPhone]=useState(''),[code,setCode]=useState(''),[codeSent,setCodeSent]=useState(false)
  const [view,setView]=useState(()=>typeof window==='undefined'?'':decodeURIComponent(window.location.hash.slice(1)).split(/[?&]/)[0])
  const [specialty,setSpecialty]=useState<string|null>(null)
- const [aiStudent,setAiStudent]=useState<string|null>(null)
+ const [aiStudent,setAiStudent]=useState<string|null>(null),[isisDraft,setIsisDraft]=useState('')
  const [hubStudent,setHubStudent]=useState<string|null>(null)
  // Tipo de conta escolhido no cadastro. "Profissional" leva ao pedido de parceiro logo depois de entrar.
  const PRO_KEY='369:quero-ser-parceiro'
@@ -172,7 +174,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
   const partnerShortcuts=<section className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4" aria-label="Atalhos"><h3 className="font-extrabold">Atalhos do dia</h3><div className="mt-2 flex flex-wrap gap-2"><Button type="button" onClick={()=>openView('isis')}>Falar com a Ísis</Button><Button type="button" variant="outline" onClick={()=>openView('agenda')}>Minha agenda</Button>{specialty!=='psicologia'&&<Button type="button" variant="outline" onClick={()=>openView('treinos')}>{specialty==='nutricao'?'Dietas dos pacientes':'O que meus alunos fizeram'}</Button>}<Button type="button" variant="outline" onClick={()=>openView('radar')}>Radar 369</Button><Button type="button" variant="outline" onClick={()=>openView('meus-conteudos')}>Novo conteúdo</Button></div>{links.some(row=>row.state==='active')&&<><h3 className="mt-4 font-extrabold">Meus alunos</h3><div className="mt-2 flex flex-wrap gap-2">{links.filter(row=>row.state==='active').map(row=><Button key={row.student_id} type="button" variant="outline" onClick={()=>{setHubStudent(row.student_id);openView('alunos')}}>{row.participant_name||'Aluno'}</Button>)}</div><p className="mt-1 text-xs text-[#626274]">Toque no nome para abrir a ficha: treinos, o que fez, medidas e fotos, mensagem.</p></>}</section>
   const reminder=pendings.length>0&&<button type="button" onClick={()=>openView(pendings[0].view)} className="block w-full rounded-[12px_30px_12px_30px] border border-amber-300 bg-amber-50 p-4 text-left"><p className="font-extrabold">🔔 {pendings.length===1?'1 pendência':`${pendings.length} pendências`} em Meu perfil</p><p className="text-sm">{pendings[0].text} Toque para resolver.</p></button>
   const highlights=kind==='parceiro'&&linksReady?<>{reminder}<PartnerVerificationBanner key={'pvb'+profile.id} owner={profile.id} onOpen={()=>openView('cadastro')}/><p className="rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4">{pendingLinks?`${pendingLinks} pedido(s) de vínculo aguardando seu aceite em “Meus alunos”.`:`Alunos ativos nesta página: ${activeLinks}.`}</p>{partnerShortcuts}</>
-   :kind==='aluno'?<div className="space-y-4">{reminder}<div className="grid gap-4 lg:grid-cols-2"><HydrationCard key={'hc'+profile.id} compact onOpen={()=>openView('desafios')}/><ChallengeHighlight key={'chl'+profile.id} owner={profile.id} onView={openView}/></div><ContentHighlights key={'chh'+profile.id} owner={profile.id} onView={openView} title="Conteúdos para você" scope="todos" max={4}/></div>
+   :kind==='aluno'?<div className="space-y-4">{reminder}<StudentRoutineAutomation key={'sra'+profile.id} compact onChat={startChat}/><div className="grid gap-4 lg:grid-cols-2"><HydrationCard key={'hc'+profile.id} compact onOpen={()=>openView('desafios')}/><ChallengeHighlight key={'chl'+profile.id} owner={profile.id} onView={openView}/></div><ContentHighlights key={'chh'+profile.id} owner={profile.id} onView={openView} title="Conteúdos para você" scope="todos" max={4}/></div>
    :kind==='admin'?<PendingVideosNotice key={'pending'+profile.id} owner={profile.id} onOpen={()=>openView('feed')}/>
    :kind==='parceiro_pendente'?<p className="rounded-[12px_30px_12px_30px] border border-amber-300 bg-amber-50 p-4">Aprovação profissional pendente. Confira o andamento em Meu perfil › Cadastro profissional.</p>:null
   const views:Record<string,()=>React.ReactNode>={
@@ -217,7 +219,9 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    pontos:()=>panel(<MyPoints key={'pts'+profile.id}/>),
    'pontos-admin':()=>panel(<AdminPoints key={'ptsa'+profile.id}/>),
    'isis-aluno':()=>panel(<IsisAluno key={'isisal'+profile.id} owner={profile.id} canRequest={linksReady&&!links.some(row=>row.state!=='revoked')} onRequest={async id=>{await controller.current!.requestLink(id)}} onChat={startChat} onUpgrade={()=>openView('plano')} onOpenTraining={()=>openView('treino')}/>),
-   isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} specialty={specialty} onOpenPlans={()=>openView('treinos')} onChat={startChat}/>:<p role="status">Carregando…</p>),
+   rotina:()=>panel(linksReady?<ProRoutineAutomation key={'ra'+profile.id} links={links} onIsis={t=>{setIsisDraft(t);openView('isis')}}/>:<p role="status">Carregando…</p>),
+   checkin:()=>panel(<StudentRoutineAutomation key={'srf'+profile.id} onChat={startChat}/>),
+   isis:()=>panel(linksReady?<Isis key={'isis'+profile.id} owner={profile.id} links={links} draft={isisDraft} onDraftUsed={()=>setIsisDraft('')} specialty={specialty} onOpenPlans={()=>openView('treinos')} onChat={startChat}/>:<p role="status">Carregando…</p>),
    cadastro:()=><>{kind==='parceiro'&&<PartnerVerification key={'pv'+profile.id} owner={profile.id} onGoProfile={()=>openView('perfil')}/>}{(kind==='parceiro'||kind==='parceiro_pendente')&&<ProfessionalRegistrations key={'reg'+profile.id} owner={profile.id} disabled={busy}/>}{panel(applications)}</>,
    verificacoes:()=>panel(<AdminVerifications key={'av'+profile.id} owner={profile.id}/>),
    'meus-videos':()=>panel(<ProfessionalVideos key={'myvideos'+profile.id} owner={profile.id} disabled={busy}/>),

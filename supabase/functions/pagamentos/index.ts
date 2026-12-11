@@ -6,7 +6,8 @@
 //   POST /pagamentos            { acao: "assinar", tier, period }     → plano da 369 (mensal/anual), pago à 369
 //   POST /pagamentos            { acao: "creditos", quantidade }      → usos extras de IA, pagos à 369
 //   POST /pagamentos            { acao: "reservar", appointment_id }  → sinal (parceiro sem Mercado Pago) ou reserva de R$ 1, pagos à 369
-//   POST /pagamentos            { acao: "conferir", payment_id, appointment_id | plano: true } → confere na volta do pagamento
+//   POST /pagamentos            { acao: "mensalidade", charge_id }   → aluno paga a mensalidade da consultoria (direto ao parceiro)
+//   POST /pagamentos            { acao: "conferir", payment_id, appointment_id | charge_id | plano: true } → confere na volta do pagamento
 //                               (reserva do aviso automático: se o aviso falhar, o pagamento confirma quando a pessoa volta ao app)
 //   POST /pagamentos/webhook?pro=<id>                                 → aviso do provedor; a função CONFERE o pagamento
 //                                                                       direto na API do provedor antes de confirmar
@@ -26,7 +27,7 @@ const ORIGINS = (Deno.env.get('ROUTINE_ALLOWED_ORIGINS') || 'https://369wellness
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Tokens = { access_token: string; refresh_token: string | null; expires_in: number; account_id: string }
-type CheckoutInput = { appointment_id: string; title: string; description: string; amount_cents: number; fee_cents: number; payer_email: string | null; pro_id: string }
+type CheckoutInput = { appointment_id: string; title: string; description: string; amount_cents: number; fee_cents: number; payer_email: string | null; pro_id: string; reference?: string; back?: string }
 type PaymentInfo = { id: string; status: 'pago' | 'pendente' | 'recusado' | 'cancelado' | 'estornado'; amount_cents: number; appointment_id: string | null; reference: string }
 interface Provider {
   name: 'mercadopago' | 'asaas'
@@ -59,9 +60,9 @@ const mercadopago: Provider = {
     const body = {
       items: [{ id: i.appointment_id, title: i.title.slice(0, 120), description: i.description.slice(0, 250), quantity: 1, unit_price: i.amount_cents / 100, currency_id: 'BRL' }],
       payer: i.payer_email ? { email: i.payer_email } : undefined,
-      external_reference: i.appointment_id,
+      external_reference: i.reference || i.appointment_id,
       notification_url: `${FN_URL}/webhook?pro=${i.pro_id}`,
-      back_urls: { success: `${APP_URL}?pagamento=ok#agenda`, pending: `${APP_URL}?pagamento=pendente#agenda`, failure: `${APP_URL}?pagamento=erro#agenda` },
+      back_urls: { success: `${APP_URL}?pagamento=ok#${i.back || 'agenda'}`, pending: `${APP_URL}?pagamento=pendente#${i.back || 'agenda'}`, failure: `${APP_URL}?pagamento=erro#${i.back || 'agenda'}` },
       auto_return: 'approved',
       marketplace_fee: i.fee_cents > 0 ? i.fee_cents / 100 : undefined,
       expires: true, expiration_date_from: now.toISOString(), expiration_date_to: until.toISOString(),
@@ -198,7 +199,9 @@ Deno.serve(async (req) => {
       const t = await tokenOf(pro)
       if (!t) return new Response('ok')
       const pay = await t.provider.getPayment(t.token, dataId)
-      if (pay.appointment_id) await db.rpc('pay_worker_result', { p_appointment: pay.appointment_id, p_provider: t.provider.name, p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents, p_pro: pro })
+      const mens = pay.reference.startsWith('mens:') ? pay.reference.slice(5) : ''
+      if (uuid.test(mens)) await db.rpc('fee_worker_result', { p_charge: mens, p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents, p_pro: pro })
+      else if (pay.appointment_id) await db.rpc('pay_worker_result', { p_appointment: pay.appointment_id, p_provider: t.provider.name, p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents, p_pro: pro })
     } catch (err) { console.error('pagamentos webhook', (err as Error).message) }
     return new Response('ok')
   }
@@ -212,7 +215,7 @@ Deno.serve(async (req) => {
   const user = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data: auth } = jwt ? await user.auth.getUser(jwt) : { data: { user: null } }
   if (!auth.user || auth.user.is_anonymous) return json(401, { message: 'Entre na sua conta.' })
-  let body: { acao?: string; appointment_id?: string; tipo?: string; tier?: string; period?: string; quantidade?: number; payment_id?: string; plano?: boolean } = {}
+  let body: { acao?: string; appointment_id?: string; charge_id?: string; tipo?: string; tier?: string; period?: string; quantidade?: number; payment_id?: string; plano?: boolean } = {}
   try { body = await req.json() } catch { return json(400, { message: 'Pedido inválido.' }) }
 
   if (body.acao === 'conectar') {
@@ -248,6 +251,28 @@ Deno.serve(async (req) => {
       return json(502, { message: 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.' })
     }
   }
+  // Mensalidade da consultoria (SQL 74): paga direto ao parceiro; a tarifa da 369 sai no split, como no sinal.
+  if (body.acao === 'mensalidade') {
+    if (!uuid.test(String(body.charge_id))) return json(400, { message: 'Mensalidade inválida.' })
+    const { data } = await db.rpc('fee_worker_checkout_info', { p_charge: body.charge_id, p_student: auth.user.id })
+    const info = Array.isArray(data) ? data[0] : null
+    if (!info) return json(409, { message: 'Esta mensalidade não está em aberto.' })
+    const t = info.provider ? await tokenOf(info.professional_id) : null
+    if (!t) return json(409, { message: 'Este profissional ainda não recebe pelo app. Combine o pagamento pelo chat.' })
+    const amount = Number(info.amount_cents), fee = Math.max(0, Math.min(Number(info.fee_cents) || 0, amount - 1))
+    const month = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${info.month}T12:00:00Z`))
+    try {
+      const c = await t.provider.createCheckout(t.token, { appointment_id: body.charge_id!, reference: `mens:${body.charge_id}`, back: 'inicio',
+        title: `Mensalidade — ${info.professional_name || 'consultoria'}`, description: `Consultoria de ${month} com ${info.professional_name || 'profissional'} (369 WELLNESS)`,
+        amount_cents: amount, fee_cents: fee, payer_email: info.student_email, pro_id: info.professional_id })
+      await db.rpc('fee_worker_save_checkout', { p_charge: body.charge_id, p_fee: fee, p_checkout_id: c.id, p_url: c.url })
+      return json(200, { url: c.url })
+    } catch (err) {
+      console.error('pagamentos mensalidade', (err as Error).message)
+      return json(502, { message: 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.' })
+    }
+  }
+
   // Volta do pagamento: confere direto no Mercado Pago (o mesmo que o aviso automático faria).
   if (body.acao === 'conferir') {
     const pid = String(body.payment_id ?? '')
@@ -260,6 +285,16 @@ Deno.serve(async (req) => {
         const { data: o } = await db.from('platform_orders').select('user_id').eq('id', ref).maybeSingle()
         if (!o || o.user_id !== auth.user.id) return json(409, { message: 'Pagamento não reconhecido.' })
         await db.rpc('plan_worker_result', { p_order: ref, p_provider: 'mercadopago', p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents })
+        return json(200, { status: pay.status })
+      }
+      if (uuid.test(String(body.charge_id))) {
+        const { data: c } = await db.from('coaching_charges').select('professional_id, student_id').eq('id', body.charge_id!).maybeSingle()
+        if (!c || c.student_id !== auth.user.id) return json(409, { message: 'Pagamento não reconhecido.' })
+        const t = await tokenOf(c.professional_id)
+        if (!t) return json(409, { message: 'Pagamento não reconhecido.' })
+        const pay = await t.provider.getPayment(t.token, pid)
+        if (pay.reference !== `mens:${body.charge_id}`) return json(409, { message: 'Pagamento não reconhecido.' })
+        await db.rpc('fee_worker_result', { p_charge: body.charge_id, p_payment_id: pay.id, p_status: pay.status, p_amount_cents: pay.amount_cents, p_pro: c.professional_id })
         return json(200, { status: pay.status })
       }
       if (!uuid.test(String(body.appointment_id))) return json(400, { message: 'Agendamento inválido.' })

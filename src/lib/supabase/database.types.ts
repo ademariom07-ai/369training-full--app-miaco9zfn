@@ -948,6 +948,50 @@ export type Database = {
         Args: { p_id: string }
         Returns: undefined
       }
+      save_checkin_form: {
+        Args: { p_id: string | null; p_title: string; p_questions: Json; p_every: string; p_weekday: number; p_monthday: number; p_active: boolean; p_students: string[] }
+        Returns: string
+      }
+      delete_checkin_form: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      my_checkin_forms: {
+        Args: Record<string, never>
+        Returns: { id: string; title: string; questions: Json; every: string; weekday: number; monthday: number; active: boolean; students: string[]; answers_count: number }[]
+      }
+      pro_checkin_overview: {
+        Args: Record<string, never>
+        Returns: { student_id: string; student_name: string; form_id: string; title: string; period_start: string | null; answered: boolean; last_answer_at: string | null; unseen: number }[]
+      }
+      list_checkin_answers: {
+        Args: { p_student: string | null; p_limit: number }
+        Returns: { id: string; student_id: string; professional_name: string; title: string; questions: Json; answers: Json; period_start: string; created_at: string; seen: boolean }[]
+      }
+      my_pending_checkins: {
+        Args: Record<string, never>
+        Returns: { form_id: string; title: string; questions: Json; period_start: string; professional_name: string }[]
+      }
+      answer_checkin: {
+        Args: { p_form: string; p_answers: Json }
+        Returns: string
+      }
+      save_coaching_fee: {
+        Args: { p_student: string; p_amount_cents: number; p_due_day: number; p_start: string | null; p_active: boolean; p_note: string | null }
+        Returns: string
+      }
+      pro_coaching_fees: {
+        Args: Record<string, never>
+        Returns: { fee_id: string; student_id: string; student_name: string; amount_cents: number; due_day: number; starts_on: string; active: boolean; note: string | null; open_cents: number; late_count: number; paid_month_cents: number; receives_online: boolean }[]
+      }
+      list_coaching_charges: {
+        Args: { p_student: string | null }
+        Returns: { id: string; student_id: string; professional_id: string; professional_name: string; month: string; due_on: string; amount_cents: number; status: string; paid_via: string | null; paid_at: string | null; late: boolean; can_pay_online: boolean; mine: boolean }[]
+      }
+      set_coaching_charge: {
+        Args: { p_charge: string; p_action: string }
+        Returns: undefined
+      }
       save_my_gyms: {
         Args: { p_gyms: Json }
         Returns: string

@@ -135,6 +135,8 @@ Regras das dietas: horários coerentes com a rotina (pergunte se não souber); q
 Regras dos treinos:
 - Dias: se o profissional não disser, use os mesmos dias do plano publicado; se não houver, 3 dias (seg, qua, sex). Um treino por dia, com nome curto (ex.: "Treino A — pernas e glúteos"). 4 a 8 exercícios por dia, nunca mais de 10.
 - Periodização: quando o treino tem semanas, o contexto mostra a semana atual e a próxima. "criar" e "alterar" mantêm as semanas existentes. Para mudar uma semana use "ajustar_semana"; em "reply", diga o que mudou e por quê (cite os registros).
+- Check-ins: quando o profissional pedir o resumo dos check-ins de um aluno, compare as respostas (o número entre parênteses é a variação desde o anterior): diga o que melhorou, o que piorou, os sinais de alerta (dor, sono ruim, energia baixa, dieta abandonada, peso fora da meta) e o que ajustar no treino. Seja breve, em tópicos. Se ajudar, prepare uma mensagem curta para o aluno ("aluno_mensagem"). Não invente respostas que não estão no contexto.
+- Mensalidade: o contexto mostra as mensalidades em aberto e em atraso. Se ele pedir para cobrar, prepare uma mensagem gentil ("aluno_mensagem") lembrando o valor e o vencimento; o aluno paga pelo app na tela inicial. Você não marca pagamentos.
 - Corrida: quando o aluno tem teste de corrida, use os ritmos das zonas dele (min/km) em "intensity" de cada bloco (ex.: "Z2 · 6:10/km"); aquecimento e desaquecimento em Z1. Dias de corrida usam a modalidade "corrida" (aquecimento, parte principal, volta à calma). Para um plano completo por semanas, sugira o botão "Montar plano de corrida" na ficha do aluno.
 - Divisão: se ele pedir A, AB, ABC… até ABCDEF ou full body, monte as fichas (Treino A, Treino B…) e distribua em rodízio pelos dias (ex.: ABC em 5 dias = A, B, C, A, B), repetindo a MESMA ficha (mesmo nome e exercícios) quando ela voltar. Ênfase muscular pedida: mais volume nesses grupos, sem abandonar o resto.
 - Se houver o bloco "MEU JEITO DE PRESCREVER", siga as regras, prefira os exercícios preferidos, NUNCA use os que ele não usa e copie o formato dos modelos dele. Se ele citar uma academia salva, use só os equipamentos dela. A segurança do aluno vem antes de qualquer regra.
@@ -173,6 +175,29 @@ export function runText(r: RunRow) {
   if (!(vam > 0)) return ''
   return ` Teste de corrida ${r.done_on.split('-').reverse().slice(0, 2).join('/')}: VO2 máx ${r.vo2}, VAM ${vam} km/h. Ritmos: ` +
     ZONES.map(([n, a, b]) => `${n} ${runPace(vam * a / 100)}–${runPace(vam * b / 100)}/km`).join('; ')
+}
+
+// Check-ins (SQL 74): as 3 últimas respostas do aluno, com a variação dos números entre uma e outra.
+type CheckQ = { id: string; label: string; type: string; unit?: string | null }
+type CheckRow = { student_id: string; title: string; questions: CheckQ[]; answers: Record<string, unknown>; period_start: string; seen_at: string | null }
+const checkValue = (q: CheckQ, v: unknown) => v === undefined || v === null || v === '' ? '' : q.type === 'sim_nao' ? (v === true ? 'sim' : 'não') : q.type === 'escala' ? `${v}/10` : q.type === 'numero' ? `${String(v).replace('.', ',')}${q.unit ? ' ' + q.unit : ''}` : `"${clip(v, 200)}"`
+export function checkinText(rows: CheckRow[]) {
+  if (!rows.length) return ''
+  return ' Check-ins (mais recente primeiro):\n' + rows.slice(0, 3).map((r, i) => {
+    const prev = rows.slice(i + 1).find((x) => x.title === r.title)
+    const parts = (Array.isArray(r.questions) ? r.questions : []).map((q) => {
+      const v = checkValue(q, r.answers?.[q.id]); if (!v) return ''
+      const a = r.answers?.[q.id], b = prev?.answers?.[q.id]
+      const d = typeof a === 'number' && typeof b === 'number' && a !== b ? ` (${a > b ? '+' : ''}${String(Math.round((a - b) * 10) / 10).replace('.', ',')})` : ''
+      return `${clip(q.label, 60)}: ${v}${d}`
+    }).filter(Boolean)
+    return `  ${r.period_start.split('-').reverse().slice(0, 2).join('/')} "${clip(r.title, 60)}"${r.seen_at ? '' : ' [ainda não visto pelo profissional]'}: ${parts.join('; ')}`
+  }).join('\n')
+}
+type ChargeRow = { student_id: string; due_on: string; amount_cents: number }
+export function chargeText(rows: ChargeRow[], today: string) {
+  if (!rows.length) return ''
+  return ' Mensalidade em aberto: ' + rows.map((c) => `R$ ${(c.amount_cents / 100).toFixed(2).replace('.', ',')} vence ${c.due_on.split('-').reverse().slice(0, 2).join('/')}${c.due_on < today ? ' (EM ATRASO)' : ''}`).join('; ') + '.'
 }
 
 type Msg = { role: 'user' | 'assistant'; content: string }
@@ -400,6 +425,11 @@ Deno.serve(async (req) => {
   const plans = await Promise.all(ids.map(async (id) => { const { data } = await user.rpc('list_routines', { p_student: id }); return (data || []) as Plan[] }))
   // Testes de corrida (SQL 73): o último de cada aluno, com VO2, VAM e ritmos das zonas. Sem o SQL, fica vazio.
   const runs = await Promise.all(ids.map(async (id) => { if (planKind !== 'treino') return null; const { data } = await user.rpc('list_run_tests', { p_student: id }); return (Array.isArray(data) ? data[0] : null) as RunRow | null }))
+  // Check-ins e mensalidades (SQL 74), lidos sem marcar as respostas como vistas. Psicologia: check-ins não vão para a IA.
+  const [{ data: checkRows }, { data: chargeRows }] = await Promise.all([
+    area === 'psicologia' || !ids.length ? { data: [] } : service.from('checkin_answers').select('student_id,title,questions,answers,period_start,seen_at').eq('professional_id', me).in('student_id', ids).order('created_at', { ascending: false }).limit(200),
+    !ids.length ? { data: [] } : service.from('coaching_charges').select('student_id,due_on,amount_cents').eq('professional_id', me).eq('status', 'aberta').in('student_id', ids).order('due_on'),
+  ])
   const students = ids.map((id, i) => {
     const own = plans[i].filter((p) => p.kind === (planKind || 'treino'))
     return {
@@ -409,6 +439,7 @@ Deno.serve(async (req) => {
       draft: own.filter((p) => p.mine && p.status === 'rascunho').sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] || null,
       review: own.find((p) => p.status === 'revisao') || null,
       sessions: history[i].slice(0, 4), history: history[i], run: runs[i],
+      checkins: ((checkRows || []) as CheckRow[]).filter((r) => r.student_id === id), charges: ((chargeRows || []) as ChargeRow[]).filter((c) => c.student_id === id),
     }
   })
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
@@ -431,6 +462,8 @@ Deno.serve(async (req) => {
     s.draft ? weeksText(s.draft, today) : '',
     s.review ? ` Há um treino gerado pelo aluno com IA aguardando revisão: "${s.review.title}".` : '',
     s.run ? runText(s.run) : '',
+    checkinText(s.checkins),
+    chargeText(s.charges, today),
     evolutionText(s.history, today).text,
     s.sessions.length ? ` Últimos registros:\n${s.sessions.map(sessionText).join('\n')}` : '',
   ].filter(Boolean).join('\n')).join('\n\n')

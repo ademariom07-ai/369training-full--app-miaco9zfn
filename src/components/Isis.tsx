@@ -100,10 +100,12 @@ function suggestionsFor(area:string,first?:string){
  return [`Cria o treino da semana de ${who}. Usa os registros dele(a) e me traz para eu validar.`,'Quem está evoluindo e quem está parado?','O que o Radar 369 trouxe de novo? Dá para usar nos treinos?',`Agenda ${who} na quinta às 7h.`,...agenda]
 }
 
-export default function Isis({owner,links,onOpenPlans,onChat,specialty='educacao_fisica'}:{owner:string,links:ParticipantLink[],onOpenPlans:()=>void,onChat?:(id:string)=>void,specialty?:string|null}){
+export default function Isis({owner,links,onOpenPlans,onChat,specialty='educacao_fisica',draft='',onDraftUsed}:{owner:string,links:ParticipantLink[],onOpenPlans:()=>void,onChat?:(id:string)=>void,specialty?:string|null,draft?:string,onDraftUsed?:()=>void}){
  const area=specialty||'educacao_fisica'
  const students=links.filter(l=>l.state==='active')
- const [turns,setTurns]=useState<Turn[]>(()=>loadTurns(owner)),[text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [turns,setTurns]=useState<Turn[]>(()=>loadTurns(owner)),[text,setText]=useState(draft),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ // Texto sugerido por outra tela (ex.: "Pedir resumo à Ísis" nos check-ins): fica no campo para o profissional revisar e enviar.
+ useEffect(()=>{if(draft)onDraftUsed?.()},[draft,onDraftUsed])
  const [listening,setListening]=useState(false),rec=useRef<Recognition|null>(null),end=useRef<HTMLDivElement|null>(null)
  const canSpeak=!!speechCtor()
  useEffect(()=>{saveTurns(owner,turns);end.current?.scrollIntoView?.({block:'end'})},[owner,turns])
