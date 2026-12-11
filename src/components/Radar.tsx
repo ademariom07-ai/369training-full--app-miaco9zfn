@@ -1,5 +1,6 @@
-import React,{useCallback,useEffect,useState} from 'react'
-import {ExternalLink,FlaskConical,Lightbulb,Megaphone,RefreshCw,Stethoscope} from 'lucide-react'
+import React,{Suspense,lazy,useCallback,useEffect,useState} from 'react'
+const ExerciseRanking=lazy(()=>import('@/components/ExerciseRanking'))
+import {ExternalLink,FlaskConical,Lightbulb,Megaphone,RefreshCw,Stethoscope,Trophy} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {evidenceLabels,hideRadar,listRadar,radarMySpecialty,radarSpecialties,refreshRadar,safeUrl,saveRadarNote,type RadarItem,type RadarSpecialty} from '@/lib/supabase/radar'
@@ -41,6 +42,7 @@ function NoteForm({onDone}:{onDone:()=>void}){
 
 // Parceiro e admin: "Radar 369".
 export default function Radar({owner,admin=false}:{owner:string,admin?:boolean}){
+ const [tab,setTab]=useState<'estudos'|'ranking'>(()=>{try{return new URL(window.location.href).searchParams.get('ranking')?'ranking':'estudos'}catch{return 'estudos'}})
  const [spec,setSpec]=useState<RadarSpecialty|null|undefined>(undefined),[rows,setRows]=useState<RadarItem[]|null>(null),[error,setError]=useState(''),[note,setNote]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
  useEffect(()=>{if(admin){setSpec(null);return}radarMySpecialty().then(s=>setSpec(s??null)).catch(()=>setSpec(null))},[admin,owner])
  const load=useCallback(()=>{if(spec===undefined)return;setRows(null);listRadar(spec).then(setRows).catch(err=>{setError(errorText(err,'Não foi possível carregar.'));setRows([])})},[spec])
@@ -49,6 +51,9 @@ export default function Radar({owner,admin=false}:{owner:string,admin?:boolean})
  return <section className="space-y-4" aria-label="Radar 369">
   <div><h2 className="flex items-center gap-2 text-xl font-extrabold"><FlaskConical aria-hidden="true" className="h-5 w-5"/>Radar 369</h2>
    <p className="text-sm text-[#626274]">Estudos científicos recentes da sua área, resumidos em português toda semana, com o que muda na prática e ideias de conteúdo. Fonte: PubMed. Os resumos são feitos por IA a partir do resumo do artigo — confira o estudo original antes de aplicar.</p></div>
+  <div className="flex flex-wrap gap-2" role="tablist" aria-label="Radar 369"><Button type="button" role="tab" aria-selected={tab==='estudos'} variant={tab==='estudos'?'default':'outline'} onClick={()=>setTab('estudos')}><FlaskConical aria-hidden="true" className="mr-1 h-4 w-4"/>Estudos da semana</Button>
+   <Button type="button" role="tab" aria-selected={tab==='ranking'} variant={tab==='ranking'?'default':'outline'} onClick={()=>setTab('ranking')}><Trophy aria-hidden="true" className="mr-1 h-4 w-4"/>Ranking de exercícios</Button></div>
+  {tab==='ranking'?<Suspense fallback={<p role="status">Carregando…</p>}><ExerciseRanking admin={admin}/></Suspense>:<>
   <div className="flex flex-wrap gap-2"><Button type="button" variant={spec===null?'default':'outline'} onClick={()=>setSpec(null)}>Todas</Button>
    {(Object.keys(radarSpecialties) as RadarSpecialty[]).map(k=><Button key={k} type="button" variant={spec===k?'default':'outline'} onClick={()=>setSpec(k)}>{radarSpecialties[k]}</Button>)}</div>
   {admin&&<div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>void refresh()}><RefreshCw aria-hidden="true" className={'mr-1 h-4 w-4'+(busy?' animate-spin':'')}/>{busy?'Buscando estudos… (até 2 min)':'Atualizar agora'}</Button>
@@ -57,5 +62,6 @@ export default function Radar({owner,admin=false}:{owner:string,admin?:boolean})
   {notice&&<p role="status" className={card+' border-[#a5ce41]'}>{notice}</p>}{error&&<p role="alert">{error}</p>}
   {!rows?<p role="status">Carregando…</p>:!rows.length?<p className={card}>O Radar é atualizado toda semana (domingo à noite). Os primeiros estudos aparecem aqui depois da primeira atualização.</p>
    :<div className="grid gap-3 lg:grid-cols-2">{rows.map(r=><RadarCard key={r.item_id} item={r} admin={admin} onChanged={load}/>)}</div>}
+  </>}
  </section>
 }

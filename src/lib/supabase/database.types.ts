@@ -992,6 +992,18 @@ export type Database = {
         Args: { p_charge: string; p_action: string }
         Returns: undefined
       }
+      ranking_role: { Args: Record<string, never>; Returns: string }
+      list_exercise_ranking: {
+        Args: { p_muscle: string | null }
+        Returns: { id: string; muscle: string; name: string; library_id: string | null; score: number; place: number | null; why: string; tip: string; mistake: string; evidence: string; sources: Json; status: string; review_note: string | null; reviewer_name: string; reviewed_at: string | null; updated_at: string }[]
+      }
+      save_exercise_ranking: {
+        Args: { p_id: string | null; p_muscle: string; p_name: string; p_score: number; p_why: string; p_tip: string; p_mistake: string; p_evidence: string; p_sources: Json }
+        Returns: string
+      }
+      set_exercise_ranking_status: { Args: { p_id: string; p_action: string; p_note: string | null }; Returns: undefined }
+      admin_ranking_reviewers: { Args: Record<string, never>; Returns: { user_id: string; display_name: string; credential: string; reviewer: boolean }[] }
+      admin_set_ranking_reviewer: { Args: { p_user: string; p_on: boolean }; Returns: undefined }
       save_my_gyms: {
         Args: { p_gyms: Json }
         Returns: string

@@ -135,6 +135,7 @@ Regras das dietas: horários coerentes com a rotina (pergunte se não souber); q
 Regras dos treinos:
 - Dias: se o profissional não disser, use os mesmos dias do plano publicado; se não houver, 3 dias (seg, qua, sex). Um treino por dia, com nome curto (ex.: "Treino A — pernas e glúteos"). 4 a 8 exercícios por dia, nunca mais de 10.
 - Periodização: quando o treino tem semanas, o contexto mostra a semana atual e a próxima. "criar" e "alterar" mantêm as semanas existentes. Para mudar uma semana use "ajustar_semana"; em "reply", diga o que mudou e por quê (cite os registros).
+- Ranking 369: quando houver o bloco "RANKING 369 DE EXERCÍCIOS", use-o para escolher exercícios na ênfase muscular e quando ele perguntar qual é o melhor exercício para um músculo (cite a posição e a nota). As regras e os exercícios que o profissional não usa vêm antes do ranking.
 - Check-ins: quando o profissional pedir o resumo dos check-ins de um aluno, compare as respostas (o número entre parênteses é a variação desde o anterior): diga o que melhorou, o que piorou, os sinais de alerta (dor, sono ruim, energia baixa, dieta abandonada, peso fora da meta) e o que ajustar no treino. Seja breve, em tópicos. Se ajudar, prepare uma mensagem curta para o aluno ("aluno_mensagem"). Não invente respostas que não estão no contexto.
 - Mensalidade: o contexto mostra as mensalidades em aberto e em atraso. Se ele pedir para cobrar, prepare uma mensagem gentil ("aluno_mensagem") lembrando o valor e o vencimento; o aluno paga pelo app na tela inicial. Você não marca pagamentos.
 - Corrida: quando o aluno tem teste de corrida, use os ritmos das zonas dele (min/km) em "intensity" de cada bloco (ex.: "Z2 · 6:10/km"); aquecimento e desaquecimento em Z1. Dias de corrida usam a modalidade "corrida" (aquecimento, parte principal, volta à calma). Para um plano completo por semanas, sugira o botão "Montar plano de corrida" na ficha do aluno.
@@ -193,6 +194,14 @@ export function checkinText(rows: CheckRow[]) {
     }).filter(Boolean)
     return `  ${r.period_start.split('-').reverse().slice(0, 2).join('/')} "${clip(r.title, 60)}"${r.seen_at ? '' : ' [ainda não visto pelo profissional]'}: ${parts.join('; ')}`
   }).join('\n')
+}
+// Ranking 369 de exercícios (SQL 75): os 3 primeiros de cada músculo, só o que foi revisado e publicado.
+type RankRow = { muscle: string; name: string; score: number }
+export function rankingBlock(rows: RankRow[]) {
+  if (!rows.length) return ''
+  const by = new Map<string, RankRow[]>()
+  for (const r of [...rows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))) by.set(r.muscle, [...(by.get(r.muscle) || []), r])
+  return 'RANKING 369 DE EXERCÍCIOS (nota 0-100, revisado por profissional):\n' + [...by].map(([m, l]) => `- ${m}: ` + l.slice(0, 3).map((r, i) => `${i + 1}º ${clip(r.name, 60)} (${r.score})`).join('; ')).join('\n') + '\n\n'
 }
 type ChargeRow = { student_id: string; due_on: string; amount_cents: number }
 export function chargeText(rows: ChargeRow[], today: string) {
@@ -451,10 +460,12 @@ Deno.serve(async (req) => {
   // "Meu jeito de prescrever" (SQL 71): regras, preferidos, "não uso", modelos e academias do profissional.
   const { data: styleRows } = planKind === 'treino' ? await user.rpc('my_prescription_style') : { data: null }
   const styleText = styleBlock(Array.isArray(styleRows) ? styleRows[0] : null)
+  const { data: rankRows } = planKind === 'treino' ? await service.from('exercise_rankings').select('muscle,name,score').eq('status', 'publicado') : { data: [] }
+  const rankText = rankingBlock((rankRows || []) as RankRow[])
   const services = ((svcRows || []) as Service[]).filter((s) => s.active)
   const appts = ((apptRows || []) as Appt[]).filter((a) => a.status === 'aguardando_sinal' || a.status === 'confirmado')
   const radarText = (radar || []).length ? 'Radar 369 (estudos recentes da área):\n' + (radar || []).map((r) => `- ${clip(r.title_pt, 160)} (${r.evidence}${r.pub_year ? ', ' + r.pub_year : ''}): ${clip(r.summary_pt, 400)}${r.practice_pt ? ` Na prática: ${clip(r.practice_pt, 250)}` : ''}`).join('\n') : 'Radar 369: ainda sem estudos desta área.'
-  const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\n${crmOn ? 'CRM\n' + crmText(contacts, area, today) + '\n\n' : ''}${styleText}Alunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
+  const context = `Hoje: ${today} (${dm(today)}). Profissional: ${clip(profile.display_name, 80) || 'profissional'}.\n\nAGENDA\n${agendaText(today, services, (dayRows || []) as ADay[], appts)}\n\n${radarText}\n\n${crmOn ? 'CRM\n' + crmText(contacts, area, today) + '\n\n' : ''}${styleText}${rankText}Alunos ativos:\n` + (students.length ? '' : 'nenhum aluno com vínculo ativo ainda.\n') + students.map((s, i) => [
     `${i + 1}. ${s.name}${s.goal ? ` — objetivo: ${s.goal}` : ''}`,
     planKind ? (s.published ? ` ${planKind === 'dieta' ? 'Dieta' : 'Treino'} publicado: "${s.published.title}"\n${planText(s.published, false)}` : ` Sem ${planKind} publicado.`) : '',
     s.published ? weeksText(s.published, today) : '',
