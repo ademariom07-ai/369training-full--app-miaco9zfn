@@ -18,8 +18,9 @@ export type Match={professional_id:string,display_name:string,headline:string|nu
 export type HealthStatus='pendente'|'liberado'|'procure_profissional'
 export type WeeklyDay={key:string,focus:string,training:string,meals:string,habits:string}
 export type WeeklyRoutine={summary:string,days:WeeklyDay[],radar:{title:string,tip:string}[]}
-export type StudentResult={type:'treino'|'dieta'|'rotina'|'compromisso',plan_id:string|null,status:string,kind?:'treino'|'dieta',title?:string,routine?:WeeklyRoutine,week_start?:string,
- day?:string,time?:string,reminders?:number[],error?:string}
+export type BookingProposal={pro_id:string,pro_name:string,service_id:string,hour:number,note:string,duration_min:number,mode:string,price_cents:number,deposit_cents:number,cancel_hours:number,payment_info:string|null}
+export type StudentResult={type:'treino'|'dieta'|'rotina'|'compromisso'|'atendimento',plan_id:string|null,status:string,kind?:'treino'|'dieta',title?:string,routine?:WeeklyRoutine,week_start?:string,
+ day?:string,time?:string,reminders?:number[],booking?:BookingProposal,error?:string}
 
 const known=['Confira as respostas.','Responda as 7 perguntas.','Rotina inválida.','A rotina da semana faz parte dos planos Pro e Premium. Veja em "Meu plano".']
 const fail=(error:{message?:string}|null,fallback:string)=>Error(error?.message&&known.includes(error.message)?error.message:fallback)
@@ -64,12 +65,24 @@ export async function myWeeklyRoutines(client:Client=getSupabaseClient()){
 }
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+function parseBooking(raw:unknown):BookingProposal|undefined{
+ const b=(raw&&typeof raw==='object'?raw:null) as Record<string,unknown>|null
+ if(!b||typeof b.pro_id!=='string'||!uuid.test(b.pro_id)||typeof b.service_id!=='string'||!uuid.test(b.service_id))return undefined
+ const n=(v:unknown,max:number)=>Number.isFinite(Number(v))?Math.max(0,Math.min(max,Math.round(Number(v)))):0
+ const hour=Number(b.hour);if(!Number.isInteger(hour)||hour<0||hour>23)return undefined
+ return {pro_id:b.pro_id,pro_name:typeof b.pro_name==='string'?b.pro_name.slice(0,80):'Seu profissional',service_id:b.service_id,hour,note:typeof b.note==='string'?b.note.slice(0,300):'',
+  duration_min:n(b.duration_min,720),mode:typeof b.mode==='string'?b.mode:'',price_cents:n(b.price_cents,10_000_000),deposit_cents:n(b.deposit_cents,10_000_000),cancel_hours:n(b.cancel_hours,720),
+  payment_info:typeof b.payment_info==='string'?b.payment_info.slice(0,300):null}
+}
 export function parseStudentResponse(data:unknown):{reply:string,results:StudentResult[]}{
  const d=(data&&typeof data==='object'?data:{}) as {reply?:unknown,results?:unknown}
  const reply=typeof d.reply==='string'&&d.reply.trim()?d.reply.trim().slice(0,4000):'Pronto.'
  const results=(Array.isArray(d.results)?d.results:[]).slice(0,3).flatMap((r:Record<string,unknown>):StudentResult[]=>{
-  if(!r||!['treino','dieta','rotina','compromisso'].includes(String(r.type)))return []
+  if(!r||!['treino','dieta','rotina','compromisso','atendimento'].includes(String(r.type)))return []
   const type=r.type as StudentResult['type']
+  if(type==='atendimento')return [{type,plan_id:null,status:r.status==='proposto'?'proposto':'erro',title:typeof r.title==='string'?r.title.slice(0,80):undefined,
+   day:typeof r.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)?r.day:undefined,time:typeof r.time==='string'&&/^\d{2}:\d{2}$/.test(r.time)?r.time:undefined,
+   booking:parseBooking(r.booking),error:typeof r.error==='string'?r.error.slice(0,200):undefined}]
   if(type==='compromisso')return [{type,plan_id:typeof r.plan_id==='string'&&uuid.test(r.plan_id)?r.plan_id:null,status:r.status==='agendado'?'agendado':'erro',
    title:typeof r.title==='string'?r.title.slice(0,80):undefined,day:typeof r.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)?r.day:undefined,
    time:typeof r.time==='string'&&/^\d{2}:\d{2}$/.test(r.time)?r.time:undefined,

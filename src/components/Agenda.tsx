@@ -254,6 +254,15 @@ export function BookingPicker({professionalId,professionalName,onBooked}:{profes
  </section>
 }
 
+// Depois de agendar fora do BookingPicker (ex.: pela Ísis): pagamento do sinal ou confirmação.
+export function BookedNext({id,status,deposit,info}:{id:string,status:string,deposit:number,info:string|null|undefined}){
+ const [opt,setOpt]=useState<PaymentOption|undefined|null>(null)
+ useEffect(()=>{myPaymentOptions().then(o=>setOpt(o[id])).catch(()=>setOpt(undefined))},[id])
+ if(opt===null)return <p role="status" className="text-sm">Carregando o pagamento…</p>
+ return status==='aguardando_sinal'?<StillDue id={id} deposit={deposit} o={opt} info={info}/>
+  :<div className="space-y-2"><p className="text-sm">Já está confirmado. Você recebe um aviso se algo mudar.</p>{opt?.can_pay_full&&<PayButton id={id} amount={opt.full_cents} full outline/>}</div>
+}
+
 // O que falta para o horário confirmar: reserva de R$ 1 (à 369, faz parte do preço) e/ou o sinal (ao profissional).
 function StillDue({id,deposit,o,info}:{id:string,deposit:number,o:PaymentOption|undefined,info:string|null|undefined}){
  const rest=Math.max(0,deposit-(o?.paid_cents??0)),manual=info||'Combine o pagamento pelo chat com o profissional.'

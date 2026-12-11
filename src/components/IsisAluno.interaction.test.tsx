@@ -2,10 +2,12 @@
 import React,{act} from 'react'
 import {createRoot,type Root} from 'react-dom/client'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-const api=vi.hoisted(()=>({prefs:vi.fn(),match:vi.fn(),health:vi.fn(),saveHealth:vi.fn(),weekly:vi.fn(),ask:vi.fn(),plan:vi.fn(),delEvent:vi.fn()}))
+const api=vi.hoisted(()=>({prefs:vi.fn(),match:vi.fn(),health:vi.fn(),saveHealth:vi.fn(),weekly:vi.fn(),ask:vi.fn(),plan:vi.fn(),delEvent:vi.fn(),book:vi.fn(),payOpts:vi.fn()}))
 vi.mock('@/lib/supabase/isisAluno',async orig=>({...(await orig() as object),myMatchPreferences:api.prefs,matchProfessionals:api.match,myHealthCheck:api.health,
  saveHealthCheck:api.saveHealth,myWeeklyRoutines:api.weekly,askStudentIsis:api.ask}))
 vi.mock('@/lib/supabase/plans',async orig=>({...(await orig() as object),myPlan:api.plan}))
+vi.mock('@/lib/supabase/agenda',async orig=>({...(await orig() as object),bookAppointment:api.book}))
+vi.mock('@/lib/supabase/payments',async orig=>({...(await orig() as object),myPaymentOptions:api.payOpts}))
 vi.mock('@/lib/supabase/planner',async orig=>({...(await orig() as object),deletePlannerEvent:api.delEvent}))
 import IsisAluno from './IsisAluno'
 import {parseStudentResponse,parseWeekly} from '@/lib/supabase/isisAluno'
@@ -14,6 +16,7 @@ import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 
 type EdgeFns={normalizeEvent:(raw:unknown,today:string)=>{title:string,category:string,day:string,time:string,duration:number|null,repeat:string,until:string|null,reminders:number[],notes:string},
+ bookingText:(pro:string|null,svcs:unknown[]|null)=>string,pickBooking:(raw:unknown,svcs:unknown[])=>{error?:string,day?:string,hour?:number},
  agendaText:(rows:{source:string,day:string,start_time:string|null,title:string,category:string,done:boolean,repeat:string}[])=>string}
 function loadEdge():EdgeFns{
  const src=readFileSync('supabase/functions/isis-aluno/index.ts','utf8').replace(/^import .*$/gm,'')
@@ -88,4 +91,28 @@ it('lê o compromisso e a função limpa o que a IA devolve',()=>{
  expect(bad).toMatchObject({category:'outro',day:'',time:'',duration:null,repeat:'nao',reminders:[]})
  expect(agendaText([])).toContain('nada marcado')
  expect(agendaText([{source:'atendimento',day:'2026-12-15',start_time:'09:00',title:'Avaliação',category:'consulta',done:false,repeat:'nao'}])).toContain('2026-12-15 09:00 · Avaliação (atendimento com o profissional)')
+})
+
+const PRO='44444444-4444-4444-8444-444444444444',SVC='55555555-5555-4555-8555-555555555555'
+it('a Ísis propõe atendimento e só agenda quando o aluno confirma',async()=>{
+ api.plan.mockResolvedValue(plan({}));api.book.mockResolvedValue({appointment_id:'66666666-6666-4666-8666-666666666666',status:'aguardando_sinal',deposit_cents:3000})
+ api.payOpts.mockResolvedValue({})
+ api.ask.mockResolvedValue({reply:'Achei!',results:[{type:'atendimento',plan_id:null,status:'proposto',title:'Aula individual',day:'2026-12-15',time:'07:00',
+  booking:{pro_id:PRO,pro_name:'Paula',service_id:SVC,hour:7,note:'',duration_min:60,mode:'presencial',price_cents:10000,deposit_cents:3000,cancel_hours:24,payment_info:'Pix da Paula'}}]})
+ await act(async()=>root.render(<IsisAluno {...props}/>))
+ await act(async()=>button('Quais horários livres').click())
+ expect(host.textContent).toContain('Agendar com Paula');expect(host.textContent).toContain('15/12 às 7h');expect(api.book).not.toHaveBeenCalled()
+ await act(async()=>button('Confirmar agendamento').click())
+ await act(async()=>{await new Promise(r=>setTimeout(r,0))})
+ expect(api.book).toHaveBeenCalledWith({pro:PRO,service:SVC,day:'2026-12-15',hour:7,note:''})
+ expect(host.textContent).toContain('Agendado! ✓');expect(host.textContent).toContain('Pix da Paula')
+})
+it('a função só aceita horário livre do serviço do contexto',()=>{
+ const {bookingText,pickBooking}=loadEdge()
+ const svcs=[{code:'S1',service_id:SVC,name:'Aula',duration_min:60,price_cents:10000,deposit_percent:30,mode:'presencial',cancel_hours:24,payment_info:null,slots:[{day:'2026-12-15',hours:[7,8]}]}]
+ expect(bookingText(null,null)).toContain('não tem profissional vinculado');expect(bookingText('Paula',svcs)).toContain('S1 = Aula (60 min, presencial, R$ 100,00, sinal 30%')
+ expect(bookingText('Paula',svcs)).toContain('2026-12-15 (ter): 7h, 8h')
+ expect(pickBooking({service:'s1',day:'2026-12-15',hour:8,note:''},svcs)).toMatchObject({day:'2026-12-15',hour:8})
+ expect(pickBooking({service:'S1',day:'2026-12-15',hour:9,note:''},svcs).error).toContain('não está livre')
+ expect(pickBooking({service:'S9',day:'2026-12-15',hour:7,note:''},svcs).error).toBeTruthy()
 })

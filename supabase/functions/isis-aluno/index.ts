@@ -4,6 +4,7 @@
 // - Pro e Premium: também a DIETA sugerida a partir dos treinos e da rotina (recurso "dieta_ia") e a ROTINA DA SEMANA
 //   com as novidades do Radar 369 (recurso "rotina_semanal").
 // - Todos os planos com IA: marca COMPROMISSOS no planner do aluno (SQL 77), com horário, repetição e lembretes.
+// - Propõe ATENDIMENTO com o profissional vinculado (horário livre da agenda dele); o aluno confirma no cartão e paga o sinal ali.
 // - A busca de profissionais por compatibilidade é feita no banco (sem IA, inclusive no plano grátis).
 // Se o aluno tiver profissional ativo, o treino ou a dieta vai para a revisão dele antes de valer (regra do banco).
 // Tudo é gravado com o login do próprio aluno (save_routine, save_weekly_routine), que conferem as permissões.
@@ -20,7 +21,7 @@ const MODEL: (typeof MODELS)[number] = (MODELS as readonly string[]).includes(en
 const DAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'] as const
 const DAY_NAMES: Record<string, string> = { seg: 'segunda', ter: 'terça', qua: 'quarta', qui: 'quinta', sex: 'sexta', sab: 'sábado', dom: 'domingo' }
 const LIBRARY = ["Remada curvada com barra", "Agachamento livre", "Flexão de braço", "Elevação de quadril (ponte)", "Agachamento com barra", "Agachamento goblet com halter", "Afundo (avanço)", "Levantamento terra", "Stiff com barra", "Panturrilha em pé", "Cadeira extensora", "Mesa flexora", "Leg press 45°", "Elevação pélvica com barra", "Supino reto com barra", "Supino reto com halteres", "Supino inclinado com halteres", "Flexão inclinada (mãos no banco)", "Remada curvada com halteres", "Puxada frontal no pulley", "Remada baixa no cabo", "Superman (extensão lombar no solo)", "Desenvolvimento com halteres (sentado)", "Elevação frontal com halteres", "Rosca direta com halteres", "Tríceps francês com halter", "Tríceps testa com barra", "Prancha", "Abdominal (crunch)", "Elevação de pernas"]
-const ACTION_TYPES = ['treino', 'dieta', 'rotina', 'compromisso'] as const
+const ACTION_TYPES = ['treino', 'dieta', 'rotina', 'compromisso', 'atendimento'] as const
 const CATEGORIES = ['treino', 'consulta', 'alimentacao', 'saude', 'pessoal', 'outro'] as const
 const REPEATS = ['nao', 'diario', 'semanal', 'mensal'] as const
 const ORIGINS = (Deno.env.get('ROUTINE_ALLOWED_ORIGINS') || 'https://369wellness.app,https://www.369wellness.app,https://369wellness.ademariom07.workers.dev')
@@ -69,15 +70,20 @@ const eventSchema = {
     repeat: { type: 'string', enum: [...REPEATS] }, until: { type: 'string' }, reminders: { type: 'array', items: { type: 'integer', enum: [120, 60, 30, 15, 0] } }, notes: { type: 'string' },
   },
 }
+// Atendimento com o profissional: serviço pelo código do contexto (S1, S2…), dia e hora cheia livres.
+const bookingSchema = {
+  type: 'object', additionalProperties: false, required: ['service', 'day', 'hour', 'note'],
+  properties: { service: { type: 'string' }, day: { type: 'string' }, hour: { type: 'integer' }, note: { type: 'string' } },
+}
 const outputSchema = {
   type: 'object', additionalProperties: false, required: ['reply', 'actions'],
   properties: {
     reply: { type: 'string' },
     actions: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['type', 'title', 'notes', 'days', 'meals', 'routine', 'event'],
+      type: 'object', additionalProperties: false, required: ['type', 'title', 'notes', 'days', 'meals', 'routine', 'event', 'booking'],
       properties: {
         type: { type: 'string', enum: [...ACTION_TYPES] }, title: { type: 'string' }, notes: { type: 'string' },
-        days: { type: 'array', items: daySchema }, meals: { type: 'array', items: mealSchema }, routine: routineSchema, event: eventSchema,
+        days: { type: 'array', items: daySchema }, meals: { type: 'array', items: mealSchema }, routine: routineSchema, event: eventSchema, booking: bookingSchema,
       },
     } },
   },
@@ -103,14 +109,15 @@ Antes de montar uma DIETA, garanta: objetivo, horários de acordar, treinar e do
 
 ROTINA DA SEMANA: um plano simples de segunda a domingo ("days", 1 entrada por dia) com o foco do dia, o treino (do plano atual, se houver), as refeições-chave e hábitos (água, sono, alongamento, pausas). Em "radar", 1 a 3 novidades do Radar 369 do contexto traduzidas em dica prática ("tip"), usando SÓ o que está no resumo. "summary" com 1 a 3 frases motivadoras e objetivas.
 
-PLANNER (agenda do aluno): ele pode pedir para marcar compromissos ("marca dentista sexta às 15h", "me lembra de tomar água todo dia às 10h", "consulta com a nutri dia 20 às 9h, me avisa 1 hora antes"). Use o bloco "Agenda" do contexto para saber o que ele já tem e avisar conflitos de horário. Converta datas relativas (hoje, amanhã, sexta, dia 20) para "AAAA-MM-DD" a partir de "Hoje" (sempre a próxima data, nunca no passado). Sem horário dito: pergunte, a não ser que seja coisa do dia todo. Lembretes: os que ele pedir (2 h = 120, 1 h = 60, 30 min, 15 min, na hora = 0); se ele não disser e houver horário, use [30]. Repetição só se ele pedir ("todo dia", "toda semana", "todo mês"), com "until" se ele disser até quando. Categoria pelo assunto (consulta médica = saude; nutricionista ou dentista = consulta; refeição = alimentacao; treino; pessoal; outro). Título curto. Os atendimentos com o profissional dele (com pagamento do sinal) são marcados por ele em "Agenda e planner" › agendar com o profissional: indique esse caminho.
+PLANNER (agenda do aluno): ele pode pedir para marcar compromissos ("marca dentista sexta às 15h", "me lembra de tomar água todo dia às 10h", "consulta com a nutri dia 20 às 9h, me avisa 1 hora antes"). Use o bloco "Agenda" do contexto para saber o que ele já tem e avisar conflitos de horário. Converta datas relativas (hoje, amanhã, sexta, dia 20) para "AAAA-MM-DD" a partir de "Hoje" (sempre a próxima data, nunca no passado). Sem horário dito: pergunte, a não ser que seja coisa do dia todo. Lembretes: os que ele pedir (2 h = 120, 1 h = 60, 30 min, 15 min, na hora = 0); se ele não disser e houver horário, use [30]. Repetição só se ele pedir ("todo dia", "toda semana", "todo mês"), com "until" se ele disser até quando. Categoria pelo assunto (consulta médica = saude; nutricionista ou dentista = consulta; refeição = alimentacao; treino; pessoal; outro). Título curto. ATENDIMENTO com o profissional dele (aula, consulta, avaliação): use o bloco "Agendar com" do contexto. Só ofereça horários que aparecem ali como livres; se o pedido não bate, sugira os mais próximos e pergunte. Com serviço, dia e hora definidos, gere a ação "atendimento": ela NÃO marca sozinha, aparece um cartão para ele conferir, tocar em Confirmar e pagar o sinal quando houver. Diga isso em "reply" com valor e sinal. Se o contexto disser que não há profissional vinculado ou serviços, explique e indique "Profissionais" ou o chat. Não confunda: "compromisso" é anotação dele no planner; "atendimento" é com o profissional.
 
-Ações ("actions"; preencha todos os campos, vazio/[] no que não se aplica; em "routine" use summary vazio, days [] e radar [] quando não for rotina; em "event" use title vazio, category "outro", day vazio, time vazio, duration 0, repeat "nao", until vazio, reminders [] e notes vazio quando não for compromisso):
+Ações ("actions"; preencha todos os campos, vazio/[] no que não se aplica; em "routine" use summary vazio, days [] e radar [] quando não for rotina; em "event" use title vazio, category "outro", day vazio, time vazio, duration 0, repeat "nao", until vazio, reminders [] e notes vazio quando não for compromisso; em "booking" use service vazio, day vazio, hour 0 e note vazio quando não for atendimento):
 - "treino": devolva o plano COMPLETO em "days", com "title" e "notes".
 - "dieta": devolva "meals" (3 a 7 refeições) com "title" e "notes".
 - "rotina": devolva "routine".
 - "compromisso": devolva "event" (até 3 compromissos por mensagem, um por ação). Em "reply", confirme dia, horário e lembrete.
-Só gere uma ação quando ele pedir e você tiver as informações; senão, pergunte (actions = []). Nunca use uma ação que o plano dele não tem. "compromisso" vale em todos os planos.
+- "atendimento": devolva "booking" (service = código S1, S2…; day "AAAA-MM-DD"; hour 0–23; note = recado curto para o profissional ou vazio). Um por mensagem.
+Só gere uma ação quando ele pedir e você tiver as informações; senão, pergunte (actions = []). Nunca use uma ação que o plano dele não tem. "compromisso" e "atendimento" valem em todos os planos.
 
 Nunca faça diagnóstico, não prescreva remédios nem suplementos, não prometa resultados. Se ele relatar dor forte, desmaio, dor no peito ou falta de ar, oriente parar e procurar atendimento (SAMU 192). Se falar de tristeza profunda ou de se machucar, acolha e indique o CVV (188) e a psicologia.
 
@@ -152,6 +159,25 @@ export function normalizeEvent(raw: unknown, today: string) {
   const duration = Number.isInteger(e.duration) && (e.duration as number) >= 5 && (e.duration as number) <= 720 ? (e.duration as number) : null
   return { title: clip(e.title, 80), category: (CATEGORIES as readonly string[]).includes(String(e.category)) ? String(e.category) : 'outro', day: day && day >= today ? day : '',
     time, duration, repeat, until, reminders, notes: clip(e.notes, 300) }
+}
+
+// Serviços e horários livres do profissional vinculado (próximos 14 dias), com códigos S1, S2… para a IA.
+export type BookSvc = { code: string; service_id: string; name: string; duration_min: number; price_cents: number; deposit_percent: number; mode: string; cancel_hours: number; payment_info: string | null; slots: { day: string; hours: number[] }[] }
+const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+export const reais = (c: number) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',')
+export function bookingText(pro: string | null, svcs: BookSvc[] | null) {
+  if (!pro) return 'Agendar com profissional: ele ainda não tem profissional vinculado.'
+  if (!svcs || !svcs.length) return `Agendar com ${pro}: o profissional ainda não cadastrou serviços com agendamento pelo app (combinar pelo chat).`
+  return `Agendar com ${pro} (horários livres, próximos 14 dias):\n` + svcs.map((v) => `${v.code} = ${clip(v.name, 60)} (${v.duration_min} min, ${v.mode}, ${reais(v.price_cents)}${v.deposit_percent > 0 ? `, sinal ${v.deposit_percent}%` : ''}, cancelamento sem perder o sinal até ${v.cancel_hours}h antes)\n` +
+    (v.slots.length ? v.slots.map((d) => `  ${d.day} (${WEEK[new Date(d.day + 'T12:00:00Z').getUTCDay()]}): ${d.hours.map((h) => h + 'h').join(', ')}`).join('\n') : '  sem horários livres nesse período')).join('\n')
+}
+export function pickBooking(raw: unknown, svcs: BookSvc[]) {
+  const b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const v = svcs.find((x) => x.code === String(b.service).trim().toUpperCase())
+  if (!v) return { error: 'Escolha um dos serviços do profissional.' }
+  const day = String(b.day), hour = Number(b.hour)
+  if (!v.slots.some((d) => d.day === day && d.hours.includes(hour))) return { error: 'Esse horário não está livre na agenda do profissional.' }
+  return { svc: v, day, hour, note: clip(b.note, 300) }
 }
 
 function normalizeDays(raw: unknown) {
@@ -256,6 +282,17 @@ Deno.serve(async (req) => {
     ])
     linkedName = clip(pro?.display_name, 80) || 'seu profissional'; linkedArea = AREA_NAMES[String(app?.specialty)] || ''
   }
+  let bookable: BookSvc[] | null = null
+  if (link?.professional_id) {
+    const { data: svcRows } = await user.rpc('bookable_services', { p_pro: link.professional_id })
+    type SvcRow = Omit<BookSvc, 'code' | 'slots'> & { can_book?: boolean; active?: boolean }
+    const list = ((svcRows || []) as SvcRow[]).filter((v) => v.can_book !== false && v.active !== false).slice(0, 4)
+    bookable = await Promise.all(list.map(async (v, i) => {
+      const { data: sl } = await user.rpc('bookable_slots', { p_pro: link.professional_id, p_service: v.service_id, p_from: today })
+      return { code: 'S' + (i + 1), service_id: v.service_id, name: v.name, duration_min: v.duration_min, price_cents: v.price_cents, deposit_percent: v.deposit_percent, mode: v.mode,
+        cancel_hours: v.cancel_hours ?? 24, payment_info: v.payment_info ?? null, slots: ((sl || []) as { day: string; hours: number[] }[]).map((d) => ({ day: d.day, hours: (d.hours || []).map(Number) })) }
+    }))
+  }
   // Chegou aqui com uso de IA disponível (plano ou usos extras): o treino está no plano.
   const can: Can = { treino: true, dieta: admin || features.includes('dieta_ia'), rotina: admin || features.includes('rotina_semanal'), health, linked: linkedName ? `${linkedName}${linkedArea ? ` (${linkedArea})` : ''}` : null }
   const plans = ((planList || []) as Plan[])
@@ -273,6 +310,7 @@ Deno.serve(async (req) => {
     hist.length ? `Últimos treinos registrados:\n${hist.map(sessionText).join('\n')}` : 'Nenhum treino registrado ainda.',
     week ? `Rotina da semana de ${week.week_start}: ${clip(week.content?.summary, 300)}` : '',
     agendaText((agenda || []) as AgendaRow[]),
+    bookingText(linkedName, bookable),
     (radar || []).length ? 'Radar 369 (estudos recentes):\n' + (radar || []).map((r) => `- [${AREA_NAMES[r.specialty] || r.specialty}] ${clip(r.title_pt, 160)} (${r.evidence}${r.pub_year ? ', ' + r.pub_year : ''}): ${clip(r.summary_pt, 300)}${r.practice_pt ? ` Na prática: ${clip(r.practice_pt, 200)}` : ''}`).join('\n') : 'Radar 369: sem estudos ainda.',
   ].filter(Boolean).join('\n\n')
 
@@ -297,10 +335,20 @@ Deno.serve(async (req) => {
   }
 
   // Grava com o login do aluno (o banco confere plano, questionário e revisão do profissional).
-  const results: { type: string; plan_id: string | null; status: string; kind?: string; title?: string; routine?: unknown; week_start?: string; day?: string; time?: string; reminders?: number[]; error?: string }[] = []
+  const results: { type: string; plan_id: string | null; status: string; kind?: string; title?: string; routine?: unknown; week_start?: string; day?: string; time?: string; reminders?: number[]; error?: string; booking?: unknown }[] = []
   for (const a of (Array.isArray(out.actions) ? out.actions : []).slice(0, 3) as Record<string, unknown>[]) {
     const type = String(a.type)
     if (!(ACTION_TYPES as readonly string[]).includes(type)) continue
+    if (type === 'atendimento') {
+      // Só proposta: o aluno confirma no cartão (book_appointment com o login dele) e paga o sinal ali.
+      const p = link?.professional_id && bookable ? pickBooking(a.booking, bookable) : { error: 'Você ainda não tem profissional vinculado com agenda pelo app.' }
+      if (!('svc' in p) || !p.svc) { results.push({ type, plan_id: null, status: 'erro', error: p.error }); continue }
+      const v = p.svc
+      results.push({ type, plan_id: null, status: 'proposto', title: v.name, day: p.day, time: String(p.hour).padStart(2, '0') + ':00',
+        booking: { pro_id: link!.professional_id, pro_name: linkedName, service_id: v.service_id, hour: p.hour, note: p.note, duration_min: v.duration_min, mode: v.mode, price_cents: v.price_cents,
+          deposit_cents: Math.round(v.price_cents * v.deposit_percent / 100), cancel_hours: v.cancel_hours, payment_info: v.payment_info ? clip(v.payment_info, 300) : null } })
+      continue
+    }
     if (type === 'compromisso') {
       const ev = normalizeEvent(a.event, today)
       if (ev.title.length < 2 || !ev.day) { results.push({ type, plan_id: null, status: 'erro', error: 'Faltou o nome ou o dia do compromisso.' }); continue }

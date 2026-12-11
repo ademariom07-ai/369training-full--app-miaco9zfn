@@ -14,6 +14,8 @@ import {parqQuestions} from '@/lib/supabase/aiRoutine'
 import {listRoutines,publishRoutine,type Routine} from '@/lib/supabase/routines'
 import {myPlan,type MyPlan} from '@/lib/supabase/plans'
 import {deletePlannerEvent} from '@/lib/supabase/planner'
+import {bookAppointment,modeLabels as serviceModes,money,type ServiceMode} from '@/lib/supabase/agenda'
+import {BookedNext} from '@/components/Agenda'
 import {REMINDERS} from '@/lib/planner'
 
 // Ísis do aluno: busca por compatibilidade (todos os planos), treino por voz (Básico em diante),
@@ -122,14 +124,34 @@ function EventCard({result}:{result:StudentResult}){
   {error&&<p role="alert" className="text-sm">{error}</p>}
  </div>
 }
+// Atendimento proposto pela Ísis: o aluno confere e confirma (book_appointment com o login dele), depois paga o sinal.
+function BookingCard({result}:{result:StudentResult}){
+ const b=result.booking,[done,setDone]=useState<{id:string,status:string,deposit:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ if(result.status==='erro'||!b||!result.day)return <p className={card+' border-amber-300 bg-amber-50 text-sm'}>{result.error||'Não foi possível montar o agendamento.'}</p>
+ async function confirm(){if(!b||!result.day)return;setBusy(true);setError('')
+  try{const r=await bookAppointment({pro:b.pro_id,service:b.service_id,day:result.day,hour:b.hour,note:b.note});setDone({id:r.appointment_id,status:r.status,deposit:r.deposit_cents})}
+  catch(err){setError(errorText(err,'Não foi possível agendar.')+' Peça outro horário à Ísis.')}finally{setBusy(false)}}
+ const mode=serviceModes[b.mode as ServiceMode]||b.mode
+ return <div className={card+' space-y-2 border-[#33325a]'}>
+  <p className="font-bold">🗓️ {done?'Agendado! ✓ ':'Agendar com '}{b.pro_name}</p>
+  <p className="text-sm"><b>{result.title}</b> · {br(result.day)} às {b.hour}h · {b.duration_min} min{mode?` · ${mode}`:''} · {money(b.price_cents)}</p>
+  {!done&&<>{b.deposit_cents>0&&<p className="text-sm">Para garantir o horário, paga-se o sinal de <b>{money(b.deposit_cents)}</b>. O restante é acertado com o profissional.</p>}
+   <p className="text-xs text-[#626274]">Cancelamento sem perder o sinal até {b.cancel_hours}h antes.{b.note?` Recado: “${b.note}”.`:''}</p>
+   <Button type="button" disabled={busy} onClick={()=>void confirm()}>{busy?'Agendando…':'Confirmar agendamento'}</Button></>}
+  {done&&<><BookedNext id={done.id} status={done.status} deposit={done.deposit} info={b.payment_info}/>
+   <Button type="button" variant="outline" onClick={()=>openPlannerDay(result.day!)}>Ver no planner</Button></>}
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+ </div>
+}
 function ResultCard({result,onUsed}:{result:StudentResult,onUsed:()=>void}){
  if(result.type==='compromisso')return <EventCard result={result}/>
+ if(result.type==='atendimento')return <BookingCard result={result}/>
  if(result.type==='rotina')return result.status==='erro'||!result.routine?<p className={card+' border-amber-300 bg-amber-50 text-sm'}>{result.error||'Não foi possível montar a rotina.'}</p>:<WeeklyCard routine={result.routine} week={result.week_start}/>
  return <PlanCard result={result} onUsed={onUsed}/>
 }
 
 function suggestionsFor(plan:MyPlan|null){
- const base=['Monta meu treino da semana: 3 dias, 45 minutos, na academia.','Estou sem tempo: treino de 20 minutos em casa, sem equipamento.','Como foi minha semana de treinos?','Marca no meu planner: dentista sexta às 15h, com lembrete 1 hora antes.']
+ const base=['Monta meu treino da semana: 3 dias, 45 minutos, na academia.','Estou sem tempo: treino de 20 minutos em casa, sem equipamento.','Como foi minha semana de treinos?','Marca no meu planner: dentista sexta às 15h, com lembrete 1 hora antes.','Quais horários livres meu profissional tem esta semana?']
  if(plan&&(plan.source==='admin'||plan.features.includes('dieta_ia')))base.push('Monta uma dieta para os dias que eu treino.')
  if(plan&&(plan.source==='admin'||plan.features.includes('rotina_semanal')))base.push('Monta minha rotina da semana com as novidades do Radar.')
  return base
