@@ -251,7 +251,7 @@ Deno.serve(async (req) => {
       return json(502, { message: 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.' })
     }
   }
-  // Mensalidade da consultoria (SQL 74): paga direto ao parceiro; a tarifa da 369 sai no split, como no sinal.
+  // Mensalidade da consultoria (SQL 74): paga direto ao parceiro, sem tarifa da 369 (só a do Mercado Pago).
   if (body.acao === 'mensalidade') {
     if (!uuid.test(String(body.charge_id))) return json(400, { message: 'Mensalidade inválida.' })
     const { data } = await db.rpc('fee_worker_checkout_info', { p_charge: body.charge_id, p_student: auth.user.id })
@@ -259,7 +259,7 @@ Deno.serve(async (req) => {
     if (!info) return json(409, { message: 'Esta mensalidade não está em aberto.' })
     const t = info.provider ? await tokenOf(info.professional_id) : null
     if (!t) return json(409, { message: 'Este profissional ainda não recebe pelo app. Combine o pagamento pelo chat.' })
-    const amount = Number(info.amount_cents), fee = Math.max(0, Math.min(Number(info.fee_cents) || 0, amount - 1))
+    const amount = Number(info.amount_cents), fee = 0
     const month = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${info.month}T12:00:00Z`))
     try {
       const c = await t.provider.createCheckout(t.token, { appointment_id: body.charge_id!, reference: `mens:${body.charge_id}`, back: 'inicio',

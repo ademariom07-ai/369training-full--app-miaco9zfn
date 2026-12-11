@@ -6,7 +6,7 @@
 -- * Mensalidade: o profissional define valor e dia do vencimento de cada aluno. A cobrança do mês é criada sozinha
 --   5 dias antes do vencimento; o aluno recebe aviso e paga pelo app (Mercado Pago do profissional, quando conectado)
 --   ou combina e o profissional marca "recebido". Avisos no vencimento e 3 dias depois (aluno e profissional).
---   A tarifa da 369 segue a mesma regra das aulas (tarifa por serviço do plano do parceiro ou % configurado).
+--   A 369 NÃO cobra tarifa sobre a mensalidade: pelo app, só sai a tarifa de transação do próprio Mercado Pago.
 -- * Agendador do banco: a cada hora cria as cobranças e coloca os avisos na fila (quem envia é a função "push").
 
 alter table public.push_queue drop constraint if exists push_queue_kind_check;
@@ -296,14 +296,6 @@ end $fn$;
 revoke all on function wellness_private.answer_checkin(uuid, jsonb) from public, anon, authenticated;
 
 -- ===================== Mensalidade =====================
--- Tarifa da 369 sobre a mensalidade paga pelo app: a mesma regra do sinal das aulas.
-create or replace function wellness_private.coaching_fee_cut(p_pro uuid, p_amount integer) returns integer
- language sql stable security definer set search_path = '' as $fn$
- select least(greatest(0, case when wellness_private.service_fee_for(p_pro) > 0 then wellness_private.service_fee_for(p_pro)
-  else round(p_amount * coalesce((select v.value::int from wellness_private.app_settings v where v.key = 'comissao_sinal_percent'), 0) / 100.0)::int end), p_amount - 1)
-$fn$;
-revoke all on function wellness_private.coaching_fee_cut(uuid, integer) from public, anon, authenticated;
-
 create or replace function wellness_private.brl(p_cents integer) returns text
  language sql immutable set search_path = '' as $fn$ select 'R$ ' || replace(to_char(p_cents / 100, 'FM999,999,990'), ',', '.') || ',' || lpad((p_cents % 100)::text, 2, '0') $fn$;
 revoke all on function wellness_private.brl(integer) from public, anon, authenticated;
@@ -464,12 +456,12 @@ begin
  select * into c from public.coaching_charges x where x.id = p_charge and x.student_id = p_student and x.status = 'aberta';
  if c.id is null or not wellness_private.pro_has_student(c.professional_id, p_student) then return; end if;
  return query select c.professional_id, wellness_private.pro_online_provider(c.professional_id), (select p.display_name from public.profiles p where p.id = c.professional_id),
-  c.month, c.due_on, c.amount_cents, wellness_private.coaching_fee_cut(c.professional_id, c.amount_cents),
+  c.month, c.due_on, c.amount_cents, 0,
   (select to_jsonb(u)->>'email' from auth.users u where u.id = p_student);
 end $fn$;
 create or replace function public.fee_worker_save_checkout(p_charge uuid, p_fee integer, p_checkout_id text, p_url text) returns void
  language sql security definer set search_path = '' as $fn$
- update public.coaching_charges set fee_cents = greatest(0, coalesce(p_fee, 0)), checkout_id = left(p_checkout_id, 120), checkout_url = case when p_url ~ '^https://' then left(p_url, 600) end, updated_at = now()
+ update public.coaching_charges set fee_cents = 0, checkout_id = left(p_checkout_id, 120), checkout_url = case when p_url ~ '^https://' then left(p_url, 600) end, updated_at = now()
  where id = p_charge and status = 'aberta'
 $fn$;
 -- Resultado conferido na API do provedor: só confirma se a cobrança é do mesmo profissional e o valor cobre a mensalidade.
@@ -489,20 +481,6 @@ begin
 end $fn$;
 revoke all on function public.fee_worker_checkout_info(uuid, uuid), public.fee_worker_save_checkout(uuid, integer, text, text), public.fee_worker_result(uuid, text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function public.fee_worker_checkout_info(uuid, uuid), public.fee_worker_save_checkout(uuid, integer, text, text), public.fee_worker_result(uuid, text, text, integer, uuid) to service_role;
-
--- Receita da 369: soma também as tarifas das mensalidades pagas pelo app.
-create or replace function wellness_private.platform_revenue(p_month date) returns bigint
- language sql stable security definer set search_path = '' as $fn$
- select coalesce((select sum(o.amount_cents) from public.platform_orders o where o.status = 'pago' and o.provider <> 'admin'
-   and o.paid_at >= p_month::timestamp at time zone 'America/Sao_Paulo' and o.paid_at < (p_month + interval '1 month')::timestamp at time zone 'America/Sao_Paulo'), 0)
-  + coalesce((select sum(p.fee_cents) from public.payments p where p.status = 'pago'
-   and p.paid_at >= p_month::timestamp at time zone 'America/Sao_Paulo' and p.paid_at < (p_month + interval '1 month')::timestamp at time zone 'America/Sao_Paulo'), 0)
-  + coalesce((select sum(c.fee_cents) from public.coaching_charges c where c.status = 'pago' and c.paid_via = 'mercadopago'
-   and c.paid_at >= p_month::timestamp at time zone 'America/Sao_Paulo' and c.paid_at < (p_month + interval '1 month')::timestamp at time zone 'America/Sao_Paulo'), 0)
-  - coalesce((select sum(l.amount_cents) from public.wallet_ledger l where l.kind in ('tarifa','credito')
-   and l.created_at >= p_month::timestamp at time zone 'America/Sao_Paulo' and l.created_at < (p_month + interval '1 month')::timestamp at time zone 'America/Sao_Paulo'), 0)
-$fn$;
-revoke all on function wellness_private.platform_revenue(date) from public, anon, authenticated;
 
 -- ===================== Funções do app =====================
 create or replace function public.save_checkin_form(p_id uuid, p_title text, p_questions jsonb, p_every text, p_weekday integer, p_monthday integer, p_active boolean, p_students uuid[]) returns uuid

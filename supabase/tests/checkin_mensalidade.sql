@@ -51,6 +51,8 @@ begin
     begin perform 1 from public.coaching_charges; raise exception 'direct read';
     exception when insufficient_privilege then checks := checks + 1; end;
     reset role;
+    -- A 369 não cobra tarifa sobre a mensalidade.
+    select * into r from public.fee_worker_checkout_info(ch, st); if r.fee_cents <> 0 or r.amount_cents <> 25000 then raise exception 'fee cut %', r; end if; checks := checks + 1;
     -- Resultado do Mercado Pago: outro profissional ou valor menor não confirmam; o certo confirma.
     perform public.fee_worker_result(ch, '123', 'pago', 25000, pb);
     perform public.fee_worker_result(ch, '123', 'pago', 100, pa);
@@ -63,8 +65,8 @@ begin
     exception when invalid_parameter_value then checks := checks + 1; end;
     reset role;
     perform wellness_private.routine_automations(); checks := checks + 1;
-    if checks <> 24 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '24 checkin/mensalidade checks passed; rolling back fixtures';
+    if checks <> 25 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '25 checkin/mensalidade checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

@@ -164,7 +164,7 @@ function FeeEditor({fee,student,onDone,onCancel}:{fee:CoachingFee|null,student:S
   </div>
   <label className="block font-semibold">Observação (opcional)<Input value={note} maxLength={120} placeholder="Ex.: consultoria online com 2 check-ins por mês" onChange={e=>setNote(e.target.value)}/></label>
   <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/>Cobrança ativa (desmarque para pausar)</label>
-  {cents>=1000&&<p className="rounded-md bg-[#f4f9e8] p-2 text-sm">{fee?'Próximas cobranças':'Primeira cobrança'}: {brl(cents)}, vence em {dm(first)}. O aluno vê e recebe o aviso 5 dias antes; se atrasar 3 dias, vocês dois recebem um lembrete. Pelo app, a tarifa da 369 é a mesma das aulas.</p>}
+  {cents>=1000&&<p className="rounded-md bg-[#f4f9e8] p-2 text-sm">{fee?'Próximas cobranças':'Primeira cobrança'}: {brl(cents)}, vence em {dm(first)}. O aluno vê e recebe o aviso 5 dias antes; se atrasar 3 dias, vocês dois recebem um lembrete. Pelo app, a 369 não cobra nada: sai só a tarifa do Mercado Pago.</p>}
   {error&&<p role="alert">{error}</p>}
   <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy||!(cents>=1000)} onClick={()=>void save()}>{busy?'Salvando…':'Salvar mensalidade'}</Button><Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button></div>
  </div>
