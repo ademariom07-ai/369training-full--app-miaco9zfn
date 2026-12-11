@@ -58,3 +58,19 @@ it('profissional monta o plano de corrida com os ritmos do teste',async()=>{
  expect(p.structure.days.map((d:{key:string,name:string})=>`${d.key} ${d.name}`)).toEqual(['ter Tiros','qui Rodagem','sab Longão'])
  expect(p.structure.weeks.list).toHaveLength(12);expect(p.notes).toContain('VAM 14,7 km/h')
 })
+
+it('profissional: o botão Corrida abre testes e plano, e o treino em branco continua disponível',async()=>{
+ const {ProRoutines}=await import('./Routines')
+ const routines=await import('@/lib/supabase/routines');vi.spyOn(routines,'listRoutines').mockResolvedValue([])
+ const log=await import('@/components/WorkoutLog');vi.spyOn(log,'ProActivity').mockImplementation(()=>null)
+ api.list.mockResolvedValue([test1])
+ const links=[{student_id:ST,participant_name:'Ana',state:'active'}] as never
+ await act(async()=>root.render(<ProRoutines owner="o" links={links} onAi={()=>{}}/>));await flush()
+ const det=host.querySelector('#corrida-aluno') as HTMLDetailsElement
+ expect(det.open).toBe(false)
+ await act(async()=>btn('🏃 Corrida').click());for(let i=0;i<5;i++)await flush()
+ expect(det.open).toBe(true)
+ expect(norm(host.textContent)).toContain('VAM')
+ await act(async()=>btn('Treino de corrida em branco').click())
+ expect(norm(host.textContent)).toContain('Novo treino')
+})
