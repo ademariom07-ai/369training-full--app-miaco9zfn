@@ -9,7 +9,9 @@ export type Audience='aluno'|'parceiro'
 export type CashbackStatus='estimado'|'previa'|'confirmado'
 export type PointsRow={month:string,closed:boolean,audience:Audience,tier:string,coefficient:number,services:number,referrals:number,rating:number,months:number,points:number,place:number|null,participants:number,
  grp:'topo'|'rede'|null,cashback_cents:number,cashback_status:CashbackStatus,bonus:number}
-export type RankRow={place:number,name:string,points:number,cashback_cents:number,me:boolean}
+export type RankRow={place:number,name:string|null,initials:string,member_no:number,points:number,cashback_cents:number,me:boolean,my_pro:boolean}
+// Nº de inscrição com 4 dígitos no mínimo (ordem de cadastro na plataforma).
+export const memberNo=(n:number)=>'Nº '+String(Math.max(0,Math.trunc(n)||0)).padStart(4,'0')
 export type AdminRankRow={place:number,user_id:string,name:string,audience:Audience,tier:string,coefficient:number,services:number,referrals:number,rating:number,months:number,points:number,grp:'topo'|'rede'|null,cashback_cents:number,bonus:number}
 export type CashbackSettings={percent:number,top_network:number,top_share:number,ratio_top:number,ratio_rest:number,referral_cap:number,month_revenue_cents:number,month_pool_cents:number}
 export type CashbackMonth={month:string,revenue_cents:number,percent:number,total_cents:number,status:'previa'|'confirmado',people:number,paid_people:number,confirmed_at:string|null}
@@ -31,7 +33,11 @@ export async function myPoints(client:Client=getSupabaseClient()):Promise<Points
 }
 export async function pointsRanking(month:string|null,client:Client=getSupabaseClient()):Promise<RankRow[]>{
  const rows=await call(client,()=>client.rpc('points_ranking',{p_month:month}),'Não foi possível carregar o ranking.')
- return (rows as RankRow[]).map(r=>({...r,place:num(r.place),points:num(r.points),cashback_cents:num(r.cashback_cents)}))
+ return (rows as RankRow[]).map(r=>({...r,name:r.name||null,initials:r.initials||'—',member_no:num(r.member_no),my_pro:!!r.my_pro,place:num(r.place),points:num(r.points),cashback_cents:num(r.cashback_cents)}))
+}
+export async function myMemberNo(client:Client=getSupabaseClient()):Promise<number|null>{
+ const n=await call(client,()=>client.rpc('my_member_no'),'Não foi possível carregar.')
+ return num(n)||null
 }
 export async function adminPoints(month:string|null,client:Client=getSupabaseClient()):Promise<AdminRankRow[]>{
  const rows=await call(client,()=>client.rpc('admin_points',{p_month:month}),'Não foi possível carregar.')

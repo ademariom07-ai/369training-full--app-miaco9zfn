@@ -68,7 +68,15 @@ begin
     select * into r from public.my_points() where not closed;
     if r.place <> 2 or r.audience <> 'aluno' or r.participants <> 7 or r.cashback_status <> 'estimado' or r.grp <> 'rede' or r.cashback_cents <> 12 then raise exception 'my points %', r; end if; checks := checks + 1;
     select * into r from public.points_ranking(null) limit 1;
-    if r.me or r.name <> 'Rui F.' or r.place <> 1 or r.cashback_cents <> 160 then raise exception 'ranking %', r; end if; checks := checks + 1;
+    -- SQL 78: os outros aparecem sem nome (nº de inscrição + iniciais); o próprio nome aparece.
+    if r.me or r.name is not null or r.initials <> 'R.F.' or r.member_no is null or r.my_pro or r.place <> 1 or r.cashback_cents <> 160 then raise exception 'ranking %', r; end if; checks := checks + 1;
+    if (select name from public.points_ranking(null) where me) <> 'Bia S.' or (select count(*) from public.points_ranking(null) where name is not null) <> 1
+     or public.my_member_no() <> (select member_no from public.points_ranking(null) where me) then raise exception 'ranking me'; end if; checks := checks + 1;
+    -- Aluna vinculada vê o nome da sua profissional (e só ele, além do dela).
+    perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select name from public.points_ranking(null) where my_pro) <> 'Paula P.' or (select count(*) from public.points_ranking(null) where name is not null) <> 2
+     or (select name from public.points_ranking(null) where me) <> 'Ana L.' then raise exception 'ranking pro'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', a2, 'role','authenticated','is_anonymous',false)::text, true);
     if (select sum(cashback_cents) from public.points_ranking(null)) <> 200 then raise exception 'ranking total'; end if; checks := checks + 1;
     begin perform public.admin_points(null); raise exception 'student admin';
     exception when insufficient_privilege then checks := checks + 1; end;
@@ -98,8 +106,8 @@ begin
     select * into r from public.my_points() where closed;
     if r.place <> 1 or r.cashback_status <> 'confirmado' or r.cashback_cents < 10000 then raise exception 'my history %', r; end if; checks := checks + 1;
     reset role;
-    if checks <> 25 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '25 points checks passed; rolling back fixtures';
+    if checks <> 27 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '27 points checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

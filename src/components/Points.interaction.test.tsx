@@ -2,15 +2,15 @@
 import React,{act} from 'react'
 import {createRoot,type Root} from 'react-dom/client'
 import {afterEach,beforeEach,expect,it,vi} from 'vitest'
-const api=vi.hoisted(()=>({mine:vi.fn(),ranking:vi.fn(),referral:vi.fn(),months:vi.fn(),admin:vi.fn(),close:vi.fn(),cfg:vi.fn(),save:vi.fn(),cbMonths:vi.fn(),total:vi.fn(),confirm:vi.fn(),redo:vi.fn()}))
+const api=vi.hoisted(()=>({mine:vi.fn(),ranking:vi.fn(),referral:vi.fn(),months:vi.fn(),admin:vi.fn(),close:vi.fn(),cfg:vi.fn(),save:vi.fn(),cbMonths:vi.fn(),total:vi.fn(),confirm:vi.fn(),redo:vi.fn(),memberNo:vi.fn()}))
 vi.mock('@/lib/supabase/points',async orig=>({...(await orig() as object),myPoints:api.mine,pointsRanking:api.ranking,myReferral:api.referral,pointsMonths:api.months,adminPoints:api.admin,adminClosePoints:api.close,
- cashbackSettings:api.cfg,saveCashbackSettings:api.save,cashbackMonths:api.cbMonths,setCashbackTotal:api.total,confirmCashback:api.confirm,recalculatePoints:api.redo}))
+ myMemberNo:api.memberNo,cashbackSettings:api.cfg,saveCashbackSettings:api.save,cashbackMonths:api.cbMonths,setCashbackTotal:api.total,confirmCashback:api.confirm,recalculatePoints:api.redo}))
 import MyPoints,{AdminPoints} from './Points'
 import {referralLink,rememberReferral} from '@/lib/supabase/points'
 import {roleMenu} from './RoleHome'
 
 let host:HTMLDivElement,root:Root
-beforeEach(()=>{Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});for(const f of Object.values(api))f.mockReset();api.months.mockResolvedValue(['2026-11-01'])
+beforeEach(()=>{Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});for(const f of Object.values(api))f.mockReset();api.months.mockResolvedValue(['2026-11-01']);api.memberNo.mockResolvedValue(57)
  host=document.createElement('div');document.body.append(host);root=createRoot(host)})
 afterEach(async()=>{await act(async()=>root.unmount());host.remove()})
 
@@ -25,12 +25,13 @@ it('mostra os pontos, a posição, o cashback, o link de indicação, o ranking 
   {month:'2026-11-01',closed:true,audience:'parceiro',tier:'basico',coefficient:1,services:2,referrals:0,rating:4.5,months:2,points:8.5,place:5,participants:38,grp:'topo',cashback_cents:1200,cashback_status:'confirmado'},
   {month:'2026-10-01',closed:true,audience:'parceiro',tier:'basico',coefficient:1,services:1,referrals:0,rating:5,months:1,points:7,place:9,participants:30,grp:'rede',cashback_cents:300,cashback_status:'previa'}])
  api.referral.mockResolvedValue({code:'ABC1234',month_count:3,total:12})
- api.ranking.mockResolvedValue([{place:1,name:'Rui F.',points:302,cashback_cents:72727,me:false},{place:2,name:'Paula P.',points:19.8,cashback_cents:4550,me:true}])
+ api.ranking.mockResolvedValue([{place:1,name:null,initials:'R.F.',member_no:12,points:302,cashback_cents:72727,me:false,my_pro:false},{place:2,name:'Paula P.',initials:'P.P.',member_no:57,points:19.8,cashback_cents:4550,me:true,my_pro:false},
+  {place:9,name:'Caio M.',initials:'C.M.',member_no:3,points:7,cashback_cents:0,me:false,my_pro:true}])
  await act(async()=>root.render(<MyPoints/>))
  const t=norm(host.textContent)
  expect(t).toContain('19,8');expect(t).toContain('2º de 40');expect(t).toContain('aulas concluídas no mês com avaliação');expect(t).toContain('Plano × serviços × indicações12')
  expect(t).toContain('Meu cashback');expect(t).toContain('R$ 45,50');expect(t).toContain('no topo da rede');expect(t).toContain('R$ 12,00');expect(t).toContain('R$ 3,00')
- expect(t).toContain('/acesso?indicacao=ABC1234');expect(t).toContain('Paula P. (você)');expect(t).toContain('R$ 727,27');expect(t).toContain('nov/2026');expect(t).toContain('em conferência')
+ expect(t).toContain('/acesso?indicacao=ABC1234');expect(t).toContain('Paula P. (você)');expect(t).toContain('Nº 0012 · R.F.');expect(t).not.toContain('Rui');expect(t).toContain('Caio M. (seu profissional)');expect(t).toContain('(Nº 0057)');expect(t).toContain('R$ 727,27');expect(t).toContain('nov/2026');expect(t).toContain('em conferência')
  expect(api.ranking).toHaveBeenCalledWith(null)
 })
 it('admin vê a rede, ajusta e confirma o cashback e fecha o mês anterior',async()=>{
