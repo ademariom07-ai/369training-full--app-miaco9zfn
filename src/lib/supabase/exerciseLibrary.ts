@@ -78,3 +78,18 @@ export function resolveExercise(name:string,library:LibraryExercise[]){
  const entry=exact??(base?library.find(e=>e.slug===base.id)??null:null)
  return{entry,animation:base?applyOverrides(base,entry):null}
 }
+
+// Ísis sugere vídeos do YouTube para o exercício (função "radar", modo vídeo: busca na web do Claude + conferência no YouTube).
+export type VideoSuggestion={id:string,title:string,channel:string,why:string}
+export async function suggestExerciseVideos(exercise:string,equipment:string,client:Client=getSupabaseClient()):Promise<VideoSuggestion[]>{
+ const name=exercise.trim().replace(/\s+/g,' ')
+ if(name.length<3)throw Error('Escreva o nome do exercício primeiro.')
+ await verifiedIdentity(client)
+ const r=await client.functions.invoke('radar',{body:{modo:'video',exercicio:name.slice(0,120),equipamento:equipment.trim().slice(0,80)}})
+ if(r.error){let m='A Ísis não conseguiu pesquisar agora. Tente de novo em alguns minutos.';const ctx=(r.error as {context?:Response}).context
+  if(ctx?.status===404)m='A função "radar" ainda não foi publicada no Supabase.'
+  try{const b=ctx&&typeof ctx.json==='function'?await ctx.json():null;if(b&&typeof b.message==='string'&&b.message.length<200)m=b.message}catch{/* sem corpo */}
+  throw Error(m)}
+ const list=(r.data as {videos?:unknown})?.videos
+ return (Array.isArray(list)?list:[]).flatMap((v:Record<string,unknown>)=>v&&typeof v.id==='string'&&/^[A-Za-z0-9_-]{11}$/.test(v.id)?[{id:v.id,title:String(v.title||'').slice(0,200),channel:String(v.channel||'').slice(0,120),why:String(v.why||'').slice(0,300)}]:[]).slice(0,3)
+}

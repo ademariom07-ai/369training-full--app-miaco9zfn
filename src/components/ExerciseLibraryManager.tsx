@@ -1,12 +1,12 @@
 import React,{useMemo,useState} from 'react'
-import {Plus,Search} from 'lucide-react'
+import {Plus,Search,Sparkles} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {VoiceButton,appendSaid,canDictate} from '@/components/VoiceButton'
 import ExerciseAnimationView from '@/components/ExerciseAnimationView'
 import {YoutubePlayer} from '@/components/VideoFeed'
 import {exerciseAnimations,normalizeName} from '@/lib/exerciseAnimations'
-import {applyOverrides,archiveExercise,saveExercise,useExerciseLibrary,type ExerciseInput,type LibraryExercise} from '@/lib/supabase/exerciseLibrary'
+import {applyOverrides,archiveExercise,saveExercise,suggestExerciseVideos,useExerciseLibrary,type ExerciseInput,type LibraryExercise,type VideoSuggestion} from '@/lib/supabase/exerciseLibrary'
 
 const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message?err.message:fallback
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
@@ -58,6 +58,7 @@ function ExerciseForm({role,entry,onDone}:{role:'admin'|'profissional',entry:Lib
      <label className="font-semibold">Equipamento<span className="flex gap-2"><Input maxLength={80} value={form.equipment} onChange={e=>set('equipment',e.target.value)} placeholder="Ex.: halteres, banco"/><VoiceButton label="Ditar o equipamento" onText={said=>setForm(f=>({...f,equipment:appendSaid(String(f.equipment??''),said,80)}))}/></span></label>
     </div>
     <label className="block font-semibold">Vídeo do YouTube (opcional)<Input inputMode="url" maxLength={300} value={form.video} onChange={e=>set('video',e.target.value)} placeholder="https://youtu.be/..."/><a className="mt-1 inline-block text-xs font-semibold text-[#33325a] underline" href={'https://www.youtube.com/results?search_query='+encodeURIComponent((form.name||'exercício')+' execução correta')} target="_blank" rel="noopener noreferrer">Procurar vídeo de “{form.name||'exercício'}” no YouTube ↗</a></label>
+    <VideoSuggest name={String(form.name??'')} equipment={String(form.equipment??'')} role={role} onPick={id=>set('video','https://www.youtube.com/watch?v='+id)}/>
     {anim&&form.phaseCues&&<fieldset className={card+' space-y-3'}><legend className="font-extrabold">Dicas de cada fase (aparecem na animação)</legend>
      {anim.phases.map((p,i)=><div key={i} className="space-y-1"><p className="text-sm font-bold">{i+1} · {p.label}</p>
       {[0,1,2].map(k=><Input key={k} maxLength={90} value={form.phaseCues![i][k]??''} placeholder={k===0?'Dica (obrigatória)':'Dica (opcional)'} onChange={e=>set('phaseCues',form.phaseCues!.map((list,j)=>j===i?list.map((v,n)=>n===k?e.target.value:v):list))}/>)}
@@ -69,4 +70,24 @@ function ExerciseForm({role,entry,onDone}:{role:'admin'|'profissional',entry:Lib
   {error&&<p role="alert">{error}</p>}
   <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>Salvar</Button>{entry&&!entry.slug&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void archive()}>Arquivar</Button>}</div>
  </form>
+}
+
+// Ísis procura no YouTube vídeos de execução correta; o profissional assiste e escolhe (nada é salvo sozinho).
+export function VideoSuggest({name,equipment,role,onPick}:{name:string,equipment:string,role:'admin'|'profissional',onPick:(id:string)=>void}){
+ const [list,setList]=useState<VideoSuggestion[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[watch,setWatch]=useState<string|null>(null),[picked,setPicked]=useState<string|null>(null)
+ async function find(){setBusy(true);setError('');setList(null);setWatch(null);setPicked(null)
+  try{setList(await suggestExerciseVideos(name,equipment))}catch(err){setError(errorText(err,'Não foi possível pesquisar.'))}finally{setBusy(false)}}
+ return <div className="space-y-2 rounded-md bg-[#f7f6f2] p-3">
+  <Button type="button" variant="outline" disabled={busy||name.trim().length<3} onClick={()=>void find()}><Sparkles aria-hidden="true" className="mr-1 h-4 w-4"/>{busy?'A Ísis está procurando… (até 1 minuto)':'Ísis, sugerir vídeo'}</Button>
+  <p className="text-xs text-[#626274]">A Ísis procura no YouTube vídeos de execução correta de “{name.trim()||'…'}”{equipment.trim()?` com ${equipment.trim()}`:''}, de preferência em português e de profissionais. Assista antes de escolher.{role==='profissional'?' Conta 1 uso de IA do seu plano.':''}</p>
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+  {list&&!list.length&&<p className="text-sm">A Ísis não achou um vídeo bom. Tente outro nome (ex.: com o equipamento) ou procure no YouTube.</p>}
+  {list&&list.length>0&&<ul className="space-y-2">{list.map(v=><li key={v.id} className={card+' space-y-2 p-3'+(picked===v.id?' border-[#a5ce41]':'')}>
+   <div className="flex gap-3"><img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" loading="lazy" className="h-[68px] w-[120px] shrink-0 rounded-md object-cover"/>
+    <span className="min-w-0"><span className="block text-sm font-bold">{v.title||'Vídeo do YouTube'}</span><span className="block text-xs text-[#626274]">{v.channel}</span>{v.why&&<span className="block text-xs">{v.why}</span>}</span></div>
+   {watch===v.id&&<YoutubePlayer id={v.id} title={v.title||name}/>}
+   <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={()=>setWatch(w=>w===v.id?null:v.id)}>{watch===v.id?'Fechar':'Assistir aqui'}</Button>
+    <Button type="button" onClick={()=>{onPick(v.id);setPicked(v.id)}}>{picked===v.id?'✓ Escolhido (salve o exercício)':'Usar este vídeo'}</Button></div>
+  </li>)}</ul>}
+ </div>
 }

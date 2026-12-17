@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,ChevronRight,Contact,Crown,Medal,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Film,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {BookOpen,Bot,ChevronRight,Contact,Crown,Medal,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 import {IsisIntro} from '@/components/Brand369'
@@ -80,7 +80,6 @@ const menus:Record<RoleKind,RoleView[]>={
   {id:'biblioteca',label:'Biblioteca de exercícios',icon:Library,summary:'Edite os textos dos exercícios oficiais e crie novos.'},
   {id:'participantes',label:'Participantes',icon:Users,summary:'Visão geral de alunos e profissionais.'},
   {id:'servicos',label:'Serviços recebidos',icon:Inbox,summary:'Eventos de serviços que chegaram à plataforma.'},
-  {id:'videos',label:'Vídeos — piloto',icon:Film,summary:'Biblioteca de vídeos em teste.'},
   {id:'esg',label:'Projetos ESG',icon:Leaf,summary:'Analise os projetos enviados.'},
   {id:'crm-admin',label:'CRM da plataforma',icon:Contact,summary:'Alunos e parceiros: planos, teste acabando, sumidos, sem plano, anotações e retornos.'},
   {id:'planos-admin',label:'Planos e cotas',icon:Crown,summary:'Valores dos planos, cotas de IA, período de teste, cortesias e pedidos.'},
@@ -130,7 +129,7 @@ const helps:Record<string,string>={
  mensagens:'Converse com o seu profissional ou com seus alunos, e com a equipe 369 quando precisar de ajuda. A equipe não lê as conversas entre aluno e profissional.',
  'admin:mensagens':'Conversas de suporte com alunos e profissionais. Use a busca para iniciar uma conversa. Conversas entre aluno e profissional são privadas e não aparecem aqui.',
  'meus-exercicios':'Seus exercícios aparecem para você e seus alunos e podem ser usados nos treinos. Use nomes claros e, se puder, um vídeo do YouTube mostrando a execução.',
- biblioteca:'Exercícios oficiais da 369. Nos 30 animados você edita nome, outros nomes, músculos e as dicas de cada fase (a animação continua a mesma). Também dá para criar exercícios novos com texto e vídeo.',
+ biblioteca:'Exercícios oficiais da 369. Nos 30 animados você edita nome, outros nomes, músculos e as dicas de cada fase (a animação continua a mesma). Também dá para criar exercícios novos com texto e vídeo; no campo do vídeo, toque em "Ísis, sugerir vídeo" para ela procurar no YouTube.',
  vitrine:'É o seu perfil público: aparece para os alunos na busca. Diga o que você faz, para quem, sua formação e se atende presencial ou online.',
  treino:'Seu treino da semana (com vídeo de cada exercício) e sua dieta. Toque em "Começar treino guiado": um exercício por vez, com animação, sugestão de carga e cronômetro de descanso. Ou, depois de treinar, use "Concluí todos os exercícios". Na aba "Evolução" você vê seus gráficos.',
  isis:'Converse com a Ísis como com uma colega: "cria o treino da semana da Célia, ela sentiu a lombar", "tira o levantamento terra", "pode enviar". Ela usa o treino atual e a evolução dos últimos 60 dias de cada aluno (frequência, cargas, esforço, dor, recados). Pergunte também "quem está evoluindo e quem está parado?" ou peça o relatório da semana. Você pode falar pelo microfone.',
@@ -166,7 +165,6 @@ const helps:Record<string,string>={
  feed:'Vídeos enviados pelos profissionais. Só vão para o feed dos alunos depois que você aprova.',
  participantes:'Lista de alunos e profissionais da plataforma.',
  servicos:'Registros de serviços recebidos de outros sistemas.',
- videos:'Teste de busca de vídeos de exercícios. Pode consumir créditos de serviços externos.',
  financeiro:'Saques pedidos pelas carteiras (faça o Pix e marque como pago), comissão do sinal online e os rascunhos antigos de reserva e cashback.',
  ranking:'Rascunhos das regras de pontuação. Nada é aplicado aos usuários ainda.',
 }

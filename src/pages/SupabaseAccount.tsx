@@ -22,7 +22,6 @@ import {claimStoredReferral,rememberReferral} from '@/lib/supabase/points'
 const BookingReservations=lazy(()=>import('@/components/BookingReservations'))
 const CashbackPolicyDrafts=lazy(()=>import('@/components/CashbackPolicyDrafts'))
 const AdminServiceIntake=lazy(()=>import('@/components/AdminServiceIntake'))
-const SupabaseVideoPilot=lazy(()=>import('@/components/SupabaseVideoPilot'))
 const AdminParticipantOverview=lazy(()=>import('@/components/AdminParticipantOverview'))
 const EsgProjects=lazy(()=>import('@/components/EsgProjects'))
 const ReleasedAvailability=lazy(()=>import('@/components/ReleasedAvailability'))
@@ -234,7 +233,6 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    feed:()=>panel(<AdminVideoReview key={'review'+profile.id} owner={profile.id} disabled={busy}/>),
    participantes:()=>panel(<AdminParticipantOverview key={'overview'+profile.id} owner={profile.id} disabled={busy}/>),
    servicos:()=>panel(<AdminServiceIntake key={'intake'+profile.id} owner={profile.id} disabled={busy}/>),
-   videos:()=>panel(<SupabaseVideoPilot key={'video'+profile.id} owner={profile.id} disabled={busy}/>),
    financeiro:()=><>{panel(<AdminPayouts key={'apo'+profile.id}/>)}{panel(<AdminPayments key={'ap'+profile.id}/>)}{panel(<><h2 className="text-xl font-bold">Financeiro</h2><p>Os parâmetros financeiros salvos como rascunho não ativam pagamentos ou distribuição de cashback.</p><HoldPolicy key={profile.id} owner={profile.id} disabled={busy}/></>)}{panel(<CashbackPolicyDrafts key={'cashdraft'+profile.id} owner={profile.id} disabled={busy}/>)}{panel(reservations)}{panel(wallet)}</>,
    ranking:()=>panel(<RankingPolicyDrafts key={profile.id} owner={profile.id} disabled={busy} onSave={input=>controller.current!.saveRankingDraft(input)}/>),
   }

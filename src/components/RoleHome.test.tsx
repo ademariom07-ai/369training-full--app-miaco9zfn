@@ -24,7 +24,7 @@ describe('home individual por perfil verificado',()=>{
   for(const id of ['alunos','treinos','aprovacoes','meus-videos'])expect(menu).not.toContain(id)
  })
  it('admin recebe aprovações, participantes, serviços, vídeos e rascunhos',()=>{
-  const menu=ids('admin');for(const id of ['aprovacoes','feed','participantes','servicos','videos','financeiro','ranking'])expect(menu).toContain(id)
+  const menu=ids('admin');for(const id of ['aprovacoes','feed','participantes','servicos','biblioteca','financeiro','ranking'])expect(menu).toContain(id)
   for(const id of ['treino','treinos','alunos'])expect(menu).not.toContain(id)
  })
  it('endereço com tela de outro perfil volta para a visão geral',()=>{

@@ -3,6 +3,9 @@
 // Modo ranking ({"modo":"ranking"}, SQL 76): todo dia pesquisa na web 1 músculo do Ranking 369 (estudos científicos e
 // recomendações de profissionais reconhecidos) e grava as notas com os links. O admin pode pedir um músculo agora.
 // Publique com o nome "radar" (minúsculo) e DESLIGUE "Verify JWT with legacy secret" (a função confere quem chama).
+// Modo vídeo ({"modo":"video","exercicio":"..."}): a Ísis procura no YouTube (busca na web do Claude, só youtube.com)
+// vídeos de execução correta de um exercício; cada um é conferido no oEmbed público do YouTube (existe e é incorporável).
+// Admin e profissionais aprovados; para o profissional conta 1 uso de IA do plano (volta se falhar). Sem chave do YouTube.
 // Segredos: os mesmos da Ísis (ANTHROPIC_API_KEY, ROUTINE_MODEL). Fonte: PubMed E-utilities (gratuito, oficial).
 import Anthropic from 'npm:@anthropic-ai/sdk@1.10.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2'
@@ -85,6 +88,38 @@ export function parseRankingJson(text: string): unknown[] {
   }
   try { const v = JSON.parse(text.slice(text.indexOf('{'), end + 1)); return Array.isArray(v?.items) ? v.items : [] } catch { return [] }
 }
+// ===================== Modo vídeo =====================
+export const VIDEO_SYSTEM = `Você ajuda profissionais de educação física da 369 WELLNESS a achar no YouTube um vídeo que DEMONSTRE a execução correta de um exercício, para mostrar a alunos.
+Pesquise com a ferramenta de busca (só youtube.com). Prefira, nesta ordem: vídeo em português do Brasil; canal de profissional de educação física, fisioterapeuta ou instituição reconhecida; vídeo curto (até uns 5 minutos) focado na técnica do exercício pedido, com o equipamento pedido. Evite: shorts, compilações, treinos inteiros, vlogs, vídeos de venda, execução perigosa ou com carga exagerada, canal sem credibilidade.
+Use só links que apareceram nos resultados da busca, no formato https://www.youtube.com/watch?v=ID (nunca invente ID).
+Responda no final SÓ com JSON: {"items":[{"url":"https://www.youtube.com/watch?v=...","title":"título","channel":"canal","why":"por que este vídeo é bom (1 frase, em português)"}]} com até 3 vídeos, o melhor primeiro. Sem vídeo bom: {"items":[]}.`
+export function videoPrompt(exercise: string, equipment: string) {
+  return `Exercício: ${exercise}${equipment ? `\nEquipamento: ${equipment}` : ''}\nAche até 3 vídeos no YouTube que mostrem a execução correta.`
+}
+export function youtubeId(url: unknown) {
+  const m = typeof url === 'string' ? url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/) : null
+  return m ? m[1] : null
+}
+export function cleanVideoItems(raw: unknown[]) {
+  const seen = new Set<string>()
+  return raw.flatMap((r) => {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+    const id = youtubeId(o.url)
+    if (!id || seen.has(id)) return []
+    seen.add(id)
+    return [{ id, title: str(o.title, 200), channel: str(o.channel, 120), why: str(o.why, 300) }]
+  }).slice(0, 3)
+}
+// Confere no oEmbed público do YouTube (sem chave): o vídeo existe e pode ser incorporado. Título e canal vêm de lá.
+async function oembed(id: string) {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`)
+    if (!r.ok) return null
+    const v = await r.json() as { title?: unknown; author_name?: unknown }
+    return { title: str(v.title, 200), channel: str(v.author_name, 120) }
+  } catch { return null }
+}
+
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const score = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null)
 function cleanSources(v: unknown): RankSource[] {
@@ -144,19 +179,60 @@ Deno.serve(async (req) => {
   const { data: cfg } = await db.rpc('push_worker_config')
   const token = Array.isArray(cfg) ? cfg[0]?.cron_token : null
   let allowed = !!token && req.headers.get('x-cron-token') === token
+  let caller: string | null = null, callerAdmin = false
   if (!allowed) {
     const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
     if (jwt) {
       const user = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
       const { data } = await user.auth.getUser(jwt)
-      if (data.user) { const { data: isAdmin } = await db.rpc('radar_worker_is_admin', { p_user: data.user.id }); allowed = isAdmin === true }
+      if (data.user) { caller = data.user.id; const { data: isAdmin } = await db.rpc('radar_worker_is_admin', { p_user: data.user.id }); allowed = callerAdmin = isAdmin === true }
     }
+  }
+  const body = (await req.json().catch(() => ({}))) as { modo?: string; musculo?: string; exercicio?: string; equipamento?: string }
+  // Vídeo: também o profissional aprovado (para os exercícios dele).
+  let proCaller = false
+  if (!allowed && caller && body.modo === 'video') {
+    const { data: p } = await db.from('profiles').select('role,approved').eq('id', caller).maybeSingle()
+    proCaller = allowed = p?.role === 'profissional' && p?.approved === true
   }
   if (!allowed) return json(401, { message: 'Não autorizado.' })
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return json(503, { message: 'A IA ainda não foi configurada.' })
-  const body = (await req.json().catch(() => ({}))) as { modo?: string; musculo?: string }
-  const ai = new Anthropic({ apiKey, timeout: body.modo === 'ranking' ? 140_000 : 90_000, maxRetries: body.modo === 'ranking' ? 0 : 1 })
+  const ai = new Anthropic({ apiKey, timeout: body.modo === 'ranking' ? 140_000 : body.modo === 'video' ? 70_000 : 90_000, maxRetries: body.modo === 'ranking' ? 0 : 1 })
+
+  if (body.modo === 'video') {
+    const exercise = str(body.exercicio, 120), equipment = str(body.equipamento, 80)
+    if (exercise.length < 3) return json(400, { message: 'Escreva o nome do exercício.' })
+    if (proCaller && !callerAdmin) {
+      const { data: take } = await db.rpc('ai_worker_take', { p_user: caller })
+      const q = Array.isArray(take) ? take[0] : null
+      if (!q?.ok) return json(402, { message: 'Os usos de IA do seu plano acabaram neste mês. Veja em "Meu plano".' })
+    }
+    const refund = () => proCaller && !callerAdmin ? db.rpc('ai_worker_refund', { p_user: caller }) : Promise.resolve()
+    try {
+      const search = MODEL === 'claude-haiku-5-5'
+        ? { type: 'web_search_20250305' as const, name: 'web_search' as const, max_uses: 4, allowed_domains: ['youtube.com'] }
+        : { type: 'web_search_20260209' as const, name: 'web_search' as const, max_uses: 4, allowed_domains: ['youtube.com'] }
+      const messages: { role: 'user' | 'assistant'; content: unknown }[] = [{ role: 'user', content: videoPrompt(exercise, equipment) }]
+      let text = ''
+      const t0 = Date.now()
+      for (let turn = 0; turn < 3; turn++) {
+        // deno-lint-ignore no-explicit-any
+        const msg: any = await ai.beta.messages.create({ model: MODEL, max_tokens: 4000, system: VIDEO_SYSTEM, tools: [search], messages } as any)
+        text = (msg.content as { type: string; text?: string }[]).flatMap((b) => (b.type === 'text' && b.text ? [b.text] : [])).join('')
+        if (msg.stop_reason !== 'pause_turn' || Date.now() - t0 > 60_000) break
+        messages.push({ role: 'assistant', content: msg.content })
+      }
+      const found = cleanVideoItems(parseRankingJson(text))
+      const checked = (await Promise.all(found.map(async (v) => { const o = await oembed(v.id); return o ? [{ ...v, title: o.title || v.title, channel: o.channel || v.channel }] : [] }))).flat()
+      if (!checked.length) await refund()
+      return json(200, { videos: checked })
+    } catch (err) {
+      await refund()
+      console.error('video', err instanceof Error ? err.message : String(err))
+      return json(502, { message: 'A Ísis não conseguiu pesquisar agora. Tente de novo em alguns minutos.' })
+    }
+  }
 
   // Modo ranking: 1 músculo por chamada (a busca na web demora).
   if (body.modo === 'ranking') {
