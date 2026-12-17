@@ -122,4 +122,4 @@ Registro das mudanças no banco e no painel: `docs/aplicacoes-banco.md`.
   campo de plano (grátis × pago) por aluno.
 - Depois: mais de um profissional por aluno (personal + nutricionista), avaliação física e fotos de evolução (Fase 4),
   desafios/hidratação/e-books (Fase 5), pagamentos (Fase 6).
-- Ranking da rede privado (SQL 78 aplicada): outros participantes aparecem só pelo nº de inscrição (ordem de cadastro) e iniciais; cada um vê o próprio nome e o aluno vê o do seu profissional. Campos de senha do /acesso (entrar, cadastro, nova senha) com botão de olho para mostrar/esconder (`src/components/ui/password-input.tsx`); telas antigas da Skip não foram mexidas.
+- Ranking da rede privado (SQL 78 aplicada): outros participantes aparecem só pelo nº de inscrição (ordem de cadastro) e iniciais; cada um vê o próprio nome, o aluno vê o do seu profissional e o profissional vê o dos seus alunos (SQL 79 aguardando). Campos de senha do /acesso (entrar, cadastro, nova senha) com botão de olho para mostrar/esconder (`src/components/ui/password-input.tsx`); telas antigas da Skip não foram mexidas.

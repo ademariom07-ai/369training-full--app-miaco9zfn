@@ -885,7 +885,7 @@ export type Database = {
       admin_decide_payout: { Args: { p_id: string; p_paid: boolean; p_note: string | null }; Returns: undefined }
       admin_wallet_adjust: { Args: { p_user: string; p_amount_cents: number; p_note: string }; Returns: undefined }
       my_points: { Args: Record<string, never>; Returns: { month: string; closed: boolean; audience: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number; place: number | null; participants: number; grp: string | null; cashback_cents: number; cashback_status: string; bonus: number }[] }
-      points_ranking: { Args: { p_month: string | null }; Returns: { place: number; name: string | null; initials: string; member_no: number; points: number; cashback_cents: number; me: boolean; my_pro: boolean }[] }
+      points_ranking: { Args: { p_month: string | null }; Returns: { place: number; name: string | null; initials: string; member_no: number; points: number; cashback_cents: number; me: boolean; my_pro: boolean; my_student: boolean }[] }
       my_member_no: { Args: Record<PropertyKey, never>; Returns: number }
       admin_points: { Args: { p_month: string | null }; Returns: { place: number; user_id: string; name: string; audience: string; tier: string; coefficient: number; services: number; referrals: number; rating: number; months: number; points: number; grp: string | null; cashback_cents: number; bonus: number }[] }
       admin_cashback_settings: { Args: Record<string, never>; Returns: { percent: number; top_network: number; top_share: number; ratio_top: number; ratio_rest: number; referral_cap: number; month_revenue_cents: number; month_pool_cents: number }[] }

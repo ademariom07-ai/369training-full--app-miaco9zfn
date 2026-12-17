@@ -76,6 +76,10 @@ begin
     perform set_config('request.jwt.claims', json_build_object('sub', a1, 'role','authenticated','is_anonymous',false)::text, true);
     if (select name from public.points_ranking(null) where my_pro) <> 'Paula P.' or (select count(*) from public.points_ranking(null) where name is not null) <> 2
      or (select name from public.points_ranking(null) where me) <> 'Ana L.' then raise exception 'ranking pro'; end if; checks := checks + 1;
+    -- SQL 79: a profissional vê o nome da aluna dela (marcada como aluna), não o dos outros.
+    perform set_config('request.jwt.claims', json_build_object('sub', p1, 'role','authenticated','is_anonymous',false)::text, true);
+    if (select name from public.points_ranking(null) where my_student) <> 'Ana L.' or (select count(*) from public.points_ranking(null) where name is not null) <> 2
+     or (select name from public.points_ranking(null) where me) <> 'Paula P.' or exists (select 1 from public.points_ranking(null) where my_pro) then raise exception 'ranking alunos'; end if; checks := checks + 1;
     perform set_config('request.jwt.claims', json_build_object('sub', a2, 'role','authenticated','is_anonymous',false)::text, true);
     if (select sum(cashback_cents) from public.points_ranking(null)) <> 200 then raise exception 'ranking total'; end if; checks := checks + 1;
     begin perform public.admin_points(null); raise exception 'student admin';
@@ -106,8 +110,8 @@ begin
     select * into r from public.my_points() where closed;
     if r.place <> 1 or r.cashback_status <> 'confirmado' or r.cashback_cents < 10000 then raise exception 'my history %', r; end if; checks := checks + 1;
     reset role;
-    if checks <> 27 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '27 points checks passed; rolling back fixtures';
+    if checks <> 28 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '28 points checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

@@ -26,12 +26,13 @@ it('mostra os pontos, a posição, o cashback, o link de indicação, o ranking 
   {month:'2026-10-01',closed:true,audience:'parceiro',tier:'basico',coefficient:1,services:1,referrals:0,rating:5,months:1,points:7,place:9,participants:30,grp:'rede',cashback_cents:300,cashback_status:'previa'}])
  api.referral.mockResolvedValue({code:'ABC1234',month_count:3,total:12})
  api.ranking.mockResolvedValue([{place:1,name:null,initials:'R.F.',member_no:12,points:302,cashback_cents:72727,me:false,my_pro:false},{place:2,name:'Paula P.',initials:'P.P.',member_no:57,points:19.8,cashback_cents:4550,me:true,my_pro:false},
-  {place:9,name:'Caio M.',initials:'C.M.',member_no:3,points:7,cashback_cents:0,me:false,my_pro:true}])
+  {place:9,name:'Caio M.',initials:'C.M.',member_no:3,points:7,cashback_cents:0,me:false,my_pro:true},
+  {place:12,name:'Duda R.',initials:'D.R.',member_no:80,points:5,cashback_cents:0,me:false,my_pro:false,my_student:true}])
  await act(async()=>root.render(<MyPoints/>))
  const t=norm(host.textContent)
  expect(t).toContain('19,8');expect(t).toContain('2º de 40');expect(t).toContain('aulas concluídas no mês com avaliação');expect(t).toContain('Plano × serviços × indicações12')
  expect(t).toContain('Meu cashback');expect(t).toContain('R$ 45,50');expect(t).toContain('no topo da rede');expect(t).toContain('R$ 12,00');expect(t).toContain('R$ 3,00')
- expect(t).toContain('/acesso?indicacao=ABC1234');expect(t).toContain('Paula P. (você)');expect(t).toContain('Nº 0012 · R.F.');expect(t).not.toContain('Rui');expect(t).toContain('Caio M. (seu profissional)');expect(t).toContain('(Nº 0057)');expect(t).toContain('R$ 727,27');expect(t).toContain('nov/2026');expect(t).toContain('em conferência')
+ expect(t).toContain('/acesso?indicacao=ABC1234');expect(t).toContain('Paula P. (você)');expect(t).toContain('Nº 0012 · R.F.');expect(t).not.toContain('Rui');expect(t).toContain('Caio M. (seu profissional)');expect(t).toContain('Duda R. (seu aluno)');expect(t).toContain('(Nº 0057)');expect(t).toContain('R$ 727,27');expect(t).toContain('nov/2026');expect(t).toContain('em conferência')
  expect(api.ranking).toHaveBeenCalledWith(null)
 })
 it('admin vê a rede, ajusta e confirma o cashback e fecha o mês anterior',async()=>{

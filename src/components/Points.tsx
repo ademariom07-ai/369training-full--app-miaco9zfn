@@ -42,12 +42,12 @@ function RankingList(){
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-extrabold">Ranking da rede 369</h3>
    <label className="text-sm">Mês <select className="ml-1 rounded-md border p-1" value={month||''} onChange={e=>setMonth(e.target.value||null)}>
     <option value="">Este mês (ao vivo)</option>{months.map(m=><option key={m} value={m}>{monthLabel(m)}</option>)}</select></label></div>
-  <p className="text-xs text-[#626274]">Alunos e parceiros na mesma rede. Para proteger a privacidade, cada pessoa aparece pelo nº de inscrição (ordem de cadastro) e as iniciais; você vê o seu nome{mine?` (${memberNo(mine)})`:''} e o do seu profissional. {month?'Cashback do mês fechado.':'Cashback estimado com a receita do mês até agora.'}</p>
+  <p className="text-xs text-[#626274]">Alunos e parceiros na mesma rede. Para proteger a privacidade, cada pessoa aparece pelo nº de inscrição (ordem de cadastro) e as iniciais; você vê o seu nome{mine?` (${memberNo(mine)})`:''}, o do seu profissional e, se for profissional, o dos seus alunos. {month?'Cashback do mês fechado.':'Cashback estimado com a receita do mês até agora.'}</p>
   {error&&<p role="alert">{error}</p>}
   {!rows&&!error&&<p role="status">Carregando…</p>}
-  {rows&&(rows.length?<ol className="divide-y">{rows.map((r,i)=><li key={r.member_no||i} className={'flex items-center gap-3 py-2 '+(r.me?'font-bold text-[#33325a] ':r.my_pro?'font-semibold ':'')+(i>0&&r.place>rows[i-1].place+1?'border-t-4 border-dotted':'')}>
+  {rows&&(rows.length?<ol className="divide-y">{rows.map((r,i)=><li key={r.member_no||i} className={'flex items-center gap-3 py-2 '+(r.me?'font-bold text-[#33325a] ':r.my_pro||r.my_student?'font-semibold ':'')+(i>0&&r.place>rows[i-1].place+1?'border-t-4 border-dotted':'')}>
    <span className={'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold '+(r.place<=3?'bg-[#a5ce41] text-[#33325a]':'bg-slate-100')}>{r.place}</span>
-   <span className="flex-1">{r.name?<>{r.name}{r.me?' (você)':' (seu profissional)'}</>:<><span className="tabular-nums">{memberNo(r.member_no)}</span> · {r.initials}</>}</span><span className="tabular-nums">{pts(r.points)} pts</span>
+   <span className="flex-1">{r.name?<>{r.name}{r.me?' (você)':r.my_pro?' (seu profissional)':' (seu aluno)'}</>:<><span className="tabular-nums">{memberNo(r.member_no)}</span> · {r.initials}</>}</span><span className="tabular-nums">{pts(r.points)} pts</span>
    <span className="w-24 text-right text-sm tabular-nums text-[#4d6b14]">{r.cashback_cents>0?brl(r.cashback_cents):'—'}</span></li>)}</ol>
    :<p className="text-sm">Ainda sem ranking neste mês.</p>)}
  </section>
