@@ -1,6 +1,6 @@
--- SQL 80: pacote do aluno, avaliação por aula e do mês, e pontos. Tudo é desfeito no final.
+-- SQL 80 e 81: pacotes do profissional, pacote do aluno, avaliação por aula e do mês, e pontos. Tudo é desfeito no final.
 do $test$
-declare pro uuid := gen_random_uuid(); stu uuid := gen_random_uuid(); other uuid := gen_random_uuid(); ap1 uuid; ap2 uuid; ap3 uuid;
+declare pro uuid := gen_random_uuid(); stu uuid := gen_random_uuid(); other uuid := gen_random_uuid(); ap1 uuid; ap2 uuid; ap3 uuid; k1 uuid; k2 uuid; k3 uuid;
  r record; n integer; checks integer := 0; m date;
 begin
   begin
@@ -21,18 +21,31 @@ begin
     set local role authenticated;
     -- Profissional define o pacote; aluno de outro profissional não.
     perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
-    perform public.save_coaching_package(stu, 'semipresencial', 8, 'Terças presenciais e treino pelo app');
-    begin perform public.save_coaching_package(other, 'online', null, null); raise exception 'pacote de quem não é aluno';
-    exception when insufficient_privilege then checks := checks + 1; end;
-    begin perform public.save_coaching_package(stu, 'hibrido', 8, null); raise exception 'tipo inválido';
+    -- O profissional cria os próprios pacotes (nome, tipo, preço, aulas por mês).
+    k1 := public.save_pro_package(null, 'Semipresencial Plus', 'semipresencial', 39000, 8, 'Terças presenciais e treino pelo app', true);
+    k2 := public.save_pro_package(null, 'Só planilha', 'offline', 9900, 12, null, true);
+    k3 := public.save_pro_package(null, 'Antigo', 'online', null, null, null, false);
+    if (select sessions_month from public.list_my_packages() where package_id = k2) is not null then raise exception 'offline sessions'; end if; checks := checks + 1;
+    begin perform public.save_pro_package(null, 'X', 'online', 1000, null, null, true); raise exception 'nome curto';
     exception when invalid_parameter_value then checks := checks + 1; end;
+    begin perform public.save_pro_package(null, 'Híbrido', 'hibrido', 1000, null, null, true); raise exception 'tipo inválido';
+    exception when invalid_parameter_value then checks := checks + 1; end;
+    -- Escolhe o pacote para o aluno e liga a mensalidade com o preço; aluno de outro profissional não.
+    perform public.assign_coaching_package(stu, k1, 'Terças às 7h', 10);
+    if (select amount_cents from public.pro_coaching_fees() where student_id = stu) <> 39000 then raise exception 'fee'; end if; checks := checks + 1;
+    begin perform public.assign_coaching_package(other, k1, null, null); raise exception 'pacote de quem não é aluno';
+    exception when insufficient_privilege then checks := checks + 1; end;
     select * into r from public.coaching_package(stu);
-    if r.modality <> 'semipresencial' or r.sessions_month <> 8 or r.sessions_done <> 1 or r.sessions_reviewed <> 0 or not r.month_review_open then raise exception 'pro view %', r; end if; checks := checks + 1;
+    if r.modality <> 'semipresencial' or r.package_name <> 'Semipresencial Plus' or r.price_cents <> 39000 or r.note <> 'Terças às 7h' or r.sessions_month <> 8 or r.sessions_done <> 1 or r.sessions_reviewed <> 0 or not r.month_review_open then raise exception 'pro view %', r; end if; checks := checks + 1;
 
     -- Aluno vê o pacote e as avaliações pendentes (as duas aulas que já passaram; a futura não).
     perform set_config('request.jwt.claims', json_build_object('sub', stu, 'role','authenticated','is_anonymous',false)::text, true);
     select * into r from public.coaching_package(null);
     if r.professional_id <> pro or r.professional_name <> 'Lais Trevizam' or r.modality <> 'semipresencial' then raise exception 'student view %', r; end if; checks := checks + 1;
+    -- Vitrine: o aluno vê só os pacotes ativos.
+    if (select count(*) from public.pro_packages_of(pro)) <> 2 or exists (select 1 from public.pro_packages_of(pro) where package_id = k3) then raise exception 'vitrine'; end if; checks := checks + 1;
+    begin perform public.save_pro_package(null, 'Do aluno', 'online', 1000, null, null, true); raise exception 'aluno cria pacote';
+    exception when insufficient_privilege then checks := checks + 1; end;
     if (select count(*) from public.my_pending_reviews() where kind = 'aula') <> 2 or exists (select 1 from public.my_pending_reviews() where ref = ap3) then raise exception 'pending'; end if; checks := checks + 1;
     begin perform public.review_session(ap3, true, 5, null); raise exception 'aula futura';
     exception when insufficient_privilege then checks := checks + 1; end;
@@ -67,14 +80,16 @@ begin
     -- Pacote offline não guarda aulas por mês; tirar o pacote apaga.
     set local role authenticated;
     perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
-    perform public.save_coaching_package(stu, 'offline', 4, null);
-    if (select sessions_month from public.coaching_package(stu)) is not null then raise exception 'offline sessions'; end if; checks := checks + 1;
-    perform public.save_coaching_package(stu, null, null, null);
+    -- Editar o pacote atualiza quem está nele; tirar o pacote apaga.
+    perform public.save_pro_package(k1, 'Semipresencial Plus', 'online', 41000, 4, null, true);
+    select * into r from public.coaching_package(stu);
+    if r.modality <> 'online' or r.sessions_month <> 4 or r.price_cents <> 41000 then raise exception 'sync %', r; end if; checks := checks + 1;
+    perform public.assign_coaching_package(stu, null, null, null);
     if (select modality from public.coaching_package(stu)) is not null then raise exception 'delete'; end if; checks := checks + 1;
     reset role;
 
-    if checks <> 19 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '19 package/review checks passed; rolling back fixtures';
+    if checks <> 24 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '24 package/review checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

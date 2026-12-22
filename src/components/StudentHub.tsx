@@ -13,7 +13,7 @@ const errorText=(err:unknown,fallback:string)=>err instanceof Error&&err.message
 
 type Tab='treinos'|'atividade'|'medidas'
 // Ficha do aluno (parceiro): tudo do aluno num lugar só — treinos e dietas, o que ele fez, medidas e fotos, mensagem e avaliação.
-export default function StudentHub({owner,link,onBack,onChat,onAi,onRevoke}:{owner:string,link:ParticipantLink,onBack:()=>void,onChat:(id:string)=>void,onAi:(id:string)=>void,onRevoke:()=>Promise<void>}){
+export default function StudentHub({owner,link,onBack,onChat,onAi,onRevoke,onPackages}:{owner:string,link:ParticipantLink,onBack:()=>void,onChat:(id:string)=>void,onAi:(id:string)=>void,onRevoke:()=>Promise<void>,onPackages?:()=>void}){
  const [tab,setTab]=useState<Tab>('treinos'),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const name=link.participant_name||'Aluno'
  async function revoke(){setBusy(true);setError('');try{await onRevoke()}catch(err){setError(errorText(err,'Não foi possível encerrar o vínculo.'))}finally{setBusy(false)}}
@@ -31,7 +31,7 @@ export default function StudentHub({owner,link,onBack,onChat,onAi,onRevoke}:{own
    </div>
   </header>
   <div className="flex flex-wrap gap-2" role="tablist" aria-label="Seções da ficha">{tabs.map(([k,l,Icon])=><Button key={k} type="button" role="tab" aria-selected={tab===k} variant={tab===k?'default':'outline'} onClick={()=>setTab(k)}><Icon aria-hidden="true" className="mr-2 h-4 w-4"/>{l}</Button>)}</div>
-  <PackageEditor key={'pk'+link.student_id} studentId={link.student_id} name={name}/>
+  <PackageEditor key={'pk'+link.student_id} studentId={link.student_id} name={name} onPackages={onPackages}/>
   <div className={card}><Suspense fallback={<p role="status">Carregando…</p>}>
    {tab==='treinos'&&<ProRoutines key={'r'+link.student_id} owner={owner} links={[link]} onAi={onAi} focus/>}
    {tab==='atividade'&&<ProActivity key={'a'+link.student_id} student={link.student_id} owner={owner} only/>}

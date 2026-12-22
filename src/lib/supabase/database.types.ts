@@ -969,13 +969,25 @@ export type Database = {
         Args: { p_student: string | null; p_limit: number }
         Returns: { id: string; student_id: string; professional_name: string; title: string; questions: Json; answers: Json; period_start: string; created_at: string; seen: boolean }[]
       }
-      save_coaching_package: {
-        Args: { p_student: string; p_modality: string | null; p_sessions: number | null; p_note: string | null }
+      list_my_packages: {
+        Args: Record<string, never>
+        Returns: { package_id: string; name: string; modality: string; price_cents: number | null; sessions_month: number | null; description: string | null; active: boolean; students: number }[]
+      }
+      save_pro_package: {
+        Args: { p_id: string | null; p_name: string; p_modality: string; p_price_cents: number | null; p_sessions: number | null; p_description: string | null; p_active: boolean }
+        Returns: string
+      }
+      pro_packages_of: {
+        Args: { p_pro: string }
+        Returns: { package_id: string; name: string; modality: string; price_cents: number | null; sessions_month: number | null; description: string | null }[]
+      }
+      assign_coaching_package: {
+        Args: { p_student: string; p_package: string | null; p_note: string | null; p_fee_due_day: number | null }
         Returns: undefined
       }
       coaching_package: {
         Args: { p_student: string | null }
-        Returns: { professional_id: string; professional_name: string; student_id: string; modality: string | null; sessions_month: number | null; note: string | null; sessions_done: number; sessions_reviewed: number; month_rating: number | null; month_review_open: boolean }[]
+        Returns: { professional_id: string; professional_name: string; student_id: string; modality: string | null; sessions_month: number | null; note: string | null; sessions_done: number; sessions_reviewed: number; month_rating: number | null; month_review_open: boolean; package_id: string | null; package_name: string | null; price_cents: number | null }[]
       }
       my_pending_reviews: {
         Args: Record<string, never>

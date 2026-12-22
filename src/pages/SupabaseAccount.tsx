@@ -39,6 +39,7 @@ const IsisAluno=lazy(()=>import('@/components/IsisAluno'))
 const ProRoutineAutomation=lazy(()=>import('@/components/RoutineAutomation'))
 const Planner=lazy(()=>import('@/components/Planner'))
 const PlannerAlarm=lazy(()=>import('@/components/Planner').then(m=>({default:m.PlannerAlarm})))
+const ProPackages=lazy(()=>import('@/components/Coaching').then(m=>({default:m.ProPackages})))
 const PendingReviews=lazy(()=>import('@/components/Coaching').then(m=>({default:m.PendingReviews})))
 const StudentRoutineAutomation=lazy(()=>import('@/components/RoutineAutomation').then(m=>({default:m.StudentRoutineAutomation})))
 const MyPoints=lazy(()=>import('@/components/Points'))
@@ -199,6 +200,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    mensagens:()=>panel(<Chat key={'chat'+profile.id} owner={profile.id} role={profile.role==='admin'?'admin':profile.role==='profissional'?'profissional':'aluno'} startWith={chatWith} onUnreadChange={checkUnread}/>),
    'meus-exercicios':()=>panel(<ExerciseLibraryManager key={'lib'+profile.id} role="profissional"/>),
    biblioteca:()=>panel(<ExerciseLibraryManager key={'libadm'+profile.id} role="admin"/>),
+   pacotes:()=>panel(<ProPackages key={'pk'+profile.id}/>),
    vitrine:()=>panel(<MyShowcase key={'vitrine'+profile.id} owner={profile.id} disabled={busy}/>),
    treino:()=><>{panel(<StudentRoutines key={'rt'+profile.id} owner={profile.id} onAi={()=>openView('ia')} onIsis={()=>openView('isis-aluno')} onOpen={openView} legacy={training}/>)}<ContentHighlights key={'ch'+profile.id} owner={profile.id} onView={openView}/></>,
    desafios:()=>panel(<StudentChallenges key={'dc'+profile.id} owner={profile.id}/>),
@@ -217,7 +219,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    ia:()=>panel(<AiRoutine key={'ai'+profile.id+(aiStudent||'')} owner={profile.id} role={kind==='aluno'?'aluno':'profissional'} links={links} initialStudent={aiStudent} onOpenPlans={()=>openView('treinos')}/>),
    parceiro:()=>panel(applications),
    // Parceiro
-   alunos:()=>hubLink?panel(<StudentHub key={'hub'+hubLink.student_id} owner={profile.id} link={hubLink} onBack={()=>setHubStudent(null)} onChat={startChat} onAi={id=>{setAiStudent(id);openView('ia')}} onRevoke={async()=>{await controller.current!.revokeLink(hubLink);setHubStudent(null)}}/>):panel(linksBlock),
+   alunos:()=>hubLink?panel(<StudentHub key={'hub'+hubLink.student_id} owner={profile.id} link={hubLink} onBack={()=>setHubStudent(null)} onChat={startChat} onPackages={()=>openView('pacotes')} onAi={id=>{setAiStudent(id);openView('ia')}} onRevoke={async()=>{await controller.current!.revokeLink(hubLink);setHubStudent(null)}}/>):panel(linksBlock),
    treinos:()=><>{panel(linksReady?<ProRoutines key={'pr'+profile.id} owner={profile.id} links={links} onAi={id=>{setAiStudent(id);openView('ia')}}/>:<p role="status">Carregando…</p>)}{panel(<details><summary className="min-h-11 cursor-pointer py-2 font-bold">Planos em texto (modelo anterior)</summary><div className="mt-3">{training}</div></details>)}</>,
    pontos:()=>panel(<MyPoints key={'pts'+profile.id}/>),
    'pontos-admin':()=>panel(<AdminPoints key={'ptsa'+profile.id}/>),

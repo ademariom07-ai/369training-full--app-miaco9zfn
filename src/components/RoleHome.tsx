@@ -1,5 +1,5 @@
 import React from 'react'
-import {BookOpen,Bot,ChevronRight,Contact,Crown,Medal,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
+import {Package,BookOpen,Bot,ChevronRight,Contact,Crown,Medal,Scale,FlaskConical,History,Ruler,Star,UserCog,Library,Sparkles,MessageCircle,Store,CircleHelp,Compass,Briefcase,Clapperboard,CalendarDays,ClipboardCheck,Dumbbell,Home,Inbox,Leaf,LogOut,Menu,RefreshCw,ShieldCheck,Trophy,UserRound,Users,Wallet,type LucideIcon} from 'lucide-react'
 import type {OwnProfile} from '@/lib/supabase/profiles'
 import InstallApp from '@/components/InstallApp'
 import {IsisIntro} from '@/components/Brand369'
@@ -50,6 +50,7 @@ const menus:Record<RoleKind,RoleView[]>={
   mensagens,
   {id:'agenda',label:'Minha agenda',icon:CalendarDays,summary:'Horários disponíveis, regras e reservas.'},
   {id:'isis',label:'Ísis — assistente',icon:Bot,summary:'Peça em uma frase: a Ísis monta e ajusta os treinos dos seus alunos usando os registros deles, e envia quando você confirmar.'},
+  {id:'pacotes',label:'Meus pacotes',icon:Package,summary:'Os pacotes que você vende (presencial, semipresencial, online ou offline), com preço e o que inclui. Aparecem na vitrine.'},
   {id:'rotina',label:'Check-ins e mensalidades',icon:ClipboardCheck,summary:'Check-ins que chegam sozinhos para os alunos, respostas com resumo da Ísis e mensalidade cobrada todo mês.'},
   ia,
   {id:'crm',label:'CRM — contatos',icon:Contact,summary:'Funil dos seus alunos e interessados, listas inteligentes (sumidos, retornos, aniversariantes, vencimentos), WhatsApp e lembretes.'},
@@ -133,6 +134,7 @@ const helps:Record<string,string>={
  treino:'No topo, o treino de hoje com o botão "Começar treino". O selo verde mostra o plano do seu profissional; o roxo, o que você fez com a Ísis. Em "Meus planos" você vê os rascunhos e o que está com o profissional para revisão, e pede um treino novo à Ísis. "Meu acompanhamento" resume a próxima aula, o check-in e a mensalidade. Seu treino da semana (com vídeo de cada exercício) e sua dieta. Toque em "Começar treino guiado": um exercício por vez, com animação, sugestão de carga e cronômetro de descanso. Ou, depois de treinar, use "Concluí todos os exercícios". Na aba "Evolução" você vê seus gráficos.',
  isis:'Converse com a Ísis como com uma colega: "cria o treino da semana da Célia, ela sentiu a lombar", "tira o levantamento terra", "pode enviar". Ela usa o treino atual e a evolução dos últimos 60 dias de cada aluno (frequência, cargas, esforço, dor, recados). Pergunte também "quem está evoluindo e quem está parado?" ou peça o relatório da semana. Você pode falar pelo microfone.',
  desafios:'Toque em "Aceitar desafio" para participar. Nos desafios de treino e de água, o progresso conta sozinho; nos outros, marque cada dia cumprido. Na água, use +250 ml / +500 ml e ligue os lembretes em "Meta e lembretes".',
+ pacotes:'Crie seus pacotes com nome, tipo de atendimento, preço por mês, aulas por mês e o que inclui. Os ativos aparecem na sua vitrine. Depois, em Meus alunos → ficha do aluno, escolha o pacote dele e, se quiser, ligue a mensalidade com o preço do pacote. O tipo define a avaliação: aula a aula (presencial) e também o mês (semipresencial, online e offline).',
  rotina:'Check-ins: escolha um modelo, ajuste as perguntas, a frequência e os alunos. No dia marcado o check-in aparece para o aluno com aviso no celular; as respostas chegam aqui (com a variação desde a última) e a Ísis resume quando você pedir. Mensalidades: defina valor e dia de cada aluno; a cobrança aparece sozinha 5 dias antes, o aluno paga pelo app (com o Mercado Pago conectado) ou você marca "Recebido".',
  checkin:'Quando o seu profissional pede um check-in, ele aparece aqui e na tela inicial: responda em 1 minuto. A mensalidade da consultoria também aparece aqui; pague pelo app (Pix ou cartão) ou combine com ele.',
  'desafios-pro':'Crie desafios para os seus alunos: marcar cada dia (ex.: alongamento), dias com treino registrado ou dias com a meta de água. Acompanhe o progresso de cada participante.',

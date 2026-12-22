@@ -3,8 +3,8 @@ import {Star} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {VoiceButton,appendSaid} from '@/components/VoiceButton'
-import {MODALITIES,coachingPackage,myPendingReviews,reviewCoachingMonth,reviewSession,saveCoachingPackage,type CoachingPackage,type Modality,type PendingReview} from '@/lib/supabase/coaching'
-import {dayLabel,spDay,timeLabel} from '@/lib/supabase/agenda'
+import {MODALITIES,assignCoachingPackage,coachingPackage,listMyPackages,myPendingReviews,packagesOf,reviewCoachingMonth,reviewSession,saveProPackage,type CoachingPackage,type Modality,type PendingReview,type ProPackage} from '@/lib/supabase/coaching'
+import {dayLabel,money,parseMoney,spDay,timeLabel} from '@/lib/supabase/agenda'
 
 // Pacote do aluno e avaliação por aula / do mês (SQL 80).
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
@@ -59,11 +59,14 @@ export function PendingReviews({onChange}:{onChange?:()=>void}){
  </div>
 }
 
+const priceText=(p:{price_cents:number|null})=>p.price_cents===null?'Valor a combinar':p.price_cents===0?'Gratuito':`${money(p.price_cents)}/mês`
+const sessionsText=(p:{modality:Modality,sessions_month:number|null})=>p.modality==='offline'?'sem aulas':p.sessions_month?`${p.sessions_month} aula${p.sessions_month>1?'s':''} por mês`:''
+
 // Linha do pacote em "Meu acompanhamento" do aluno.
 export function packageLine(p:CoachingPackage){
  if(!p.modality)return null
  const m=MODALITIES[p.modality]
- return `${m.emoji} Pacote ${m.label.toLowerCase()}`+(p.sessions_month?` · ${p.sessions_done} de ${p.sessions_month} aulas neste mês`:p.sessions_done?` · ${p.sessions_done} aula${p.sessions_done>1?'s':''} neste mês`:'')
+ return `${m.emoji} ${p.package_name||'Pacote '+m.label.toLowerCase()}`+(p.sessions_month?` · ${p.sessions_done} de ${p.sessions_month} aulas neste mês`:p.sessions_done?` · ${p.sessions_done} aula${p.sessions_done>1?'s':''} neste mês`:'')
 }
 export function useMyPackage(){
  const [pkg,setPkg]=useState<CoachingPackage|null>(null)
@@ -71,26 +74,93 @@ export function useMyPackage(){
  return pkg
 }
 
-// Profissional: pacote do aluno na ficha (tipo, aulas por mês, observação) e os números do mês.
-export function PackageEditor({studentId,name}:{studentId:string,name:string}){
- const [pkg,setPkg]=useState<CoachingPackage|null|undefined>(undefined),[modality,setModality]=useState<Modality|''>(''),[sessions,setSessions]=useState(''),[note,setNote]=useState('')
- const [busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[error,setError]=useState('')
- const load=useCallback(()=>{coachingPackage(studentId).then(p=>{setPkg(p);setModality(p?.modality??'');setSessions(p?.sessions_month?String(p.sessions_month):'');setNote(p?.note??'')}).catch(err=>{setPkg(null);setError(errorText(err,'Não foi possível carregar o pacote.'))})},[studentId])
+function PackageInfo({p}:{p:Pick<ProPackage,'name'|'modality'|'price_cents'|'sessions_month'|'description'>}){
+ return <><span className="block font-bold">{p.name}</span>
+  <span className="block text-sm">{MODALITIES[p.modality].emoji} {MODALITIES[p.modality].label}{sessionsText(p)?' · '+sessionsText(p):''} · <b>{priceText(p)}</b></span>
+  {p.description&&<span className="block text-xs opacity-80">{p.description}</span>}</>
+}
+
+// Profissional: catálogo dos próprios pacotes (o que vende, por quanto). Os ativos aparecem na vitrine.
+type Draft={id:string|null,name:string,modality:Modality,price:string,sessions:string,description:string,active:boolean}
+export function ProPackages(){
+ const [list,setList]=useState<ProPackage[]|null>(null),[edit,setEdit]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[msg,setMsg]=useState('')
+ const load=useCallback(()=>{listMyPackages().then(setList).catch(err=>{setList([]);setError(errorText(err,'Não foi possível carregar os pacotes.'))})},[])
  useEffect(()=>{load()},[load])
- async function save(){setBusy(true);setError('');setMsg('')
-  try{await saveCoachingPackage({student:studentId,modality:modality||null,sessions:sessions.trim()?Number(sessions):null,note});setMsg(modality?'Pacote salvo. O aluno já vê em "Meu acompanhamento".':'Pacote removido.');load()}
+ async function save(){if(!edit)return
+  const price=edit.price.trim()?parseMoney(edit.price):null
+  if(edit.price.trim()&&price===null){setError('Confira o preço (ex.: 390,00) ou deixe em branco para "a combinar".');return}
+  setBusy(true);setError('');setMsg('')
+  try{await saveProPackage({id:edit.id,name:edit.name,modality:edit.modality,price_cents:price,sessions:edit.sessions.trim()?Number(edit.sessions):null,description:edit.description,active:edit.active})
+   setMsg(edit.id?'Pacote atualizado. Os alunos nele já veem a mudança (a mensalidade não muda sozinha).':'Pacote criado. Ele já aparece na sua vitrine.');setEdit(null);load()}
+  catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
+ const startEdit=(p?:ProPackage)=>{setMsg('');setError('');setEdit(p?{id:p.package_id,name:p.name,modality:p.modality,price:p.price_cents===null?'':(p.price_cents/100).toFixed(2).replace('.',','),sessions:p.sessions_month?String(p.sessions_month):'',description:p.description??'',active:p.active}
+  :{id:null,name:'',modality:'presencial',price:'',sessions:'',description:'',active:true})}
+ return <section className="space-y-4" aria-label="Meus pacotes">
+  <h2 className="text-xl font-bold">Meus pacotes</h2>
+  <p className="text-sm text-[#626274]">Monte os pacotes que você vende: nome, tipo de atendimento, preço por mês e o que inclui. Os ativos aparecem na sua vitrine. Na ficha de cada aluno, você escolhe o pacote dele e pode ligar a mensalidade com o preço do pacote. Aula avulsa continua em Minha agenda → Serviços e valores.</p>
+  {!edit&&<Button type="button" onClick={()=>startEdit()}>Novo pacote</Button>}
+  {edit&&<div className={card+' space-y-3'}>
+   <label className="block text-sm font-semibold">Nome do pacote<Input maxLength={60} value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})} placeholder="Ex.: Consultoria online, Personal 2x por semana"/></label>
+   <fieldset><legend className="text-sm font-semibold">Tipo de atendimento</legend><div className="mt-1 grid gap-2 sm:grid-cols-2">{(Object.keys(MODALITIES) as Modality[]).map(k=><button key={k} type="button" aria-pressed={edit.modality===k} onClick={()=>setEdit({...edit,modality:k})}
+    className={'rounded-[10px_22px_10px_22px] border p-3 text-left '+(edit.modality===k?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white')}>
+    <span className="block font-bold">{MODALITIES[k].emoji} {MODALITIES[k].label}</span><span className="block text-xs opacity-80">{MODALITIES[k].hint}</span></button>)}</div></fieldset>
+   <div className="grid gap-2 sm:grid-cols-2">
+    <label className="block text-sm font-semibold">Preço por mês (R$)<Input inputMode="decimal" value={edit.price} onChange={e=>setEdit({...edit,price:e.target.value})} placeholder="Em branco = a combinar"/></label>
+    {edit.modality!=='offline'&&<label className="block text-sm font-semibold">Aulas por mês (opcional)<Input type="number" min={1} max={60} value={edit.sessions} onChange={e=>setEdit({...edit,sessions:e.target.value})} placeholder="Ex.: 8"/></label>}
+   </div>
+   <label className="block text-sm font-semibold">O que inclui (opcional)<textarea className={field} rows={2} maxLength={300} value={edit.description} onChange={e=>setEdit({...edit,description:e.target.value})} placeholder="Ex.: treino ajustado toda semana, check-in e WhatsApp"/></label>
+   <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={edit.active} onChange={e=>setEdit({...edit,active:e.target.checked})}/>Ativo (aparece na vitrine e pode ser escolhido)</label>
+   <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy} onClick={()=>void save()}>{busy?'Salvando…':'Salvar pacote'}</Button><Button type="button" variant="outline" disabled={busy} onClick={()=>setEdit(null)}>Cancelar</Button></div>
+  </div>}
+  {list===null?<p role="status">Carregando…</p>:!list.length&&!edit?<p className={card}>Você ainda não tem pacotes. Crie o primeiro, por exemplo "Personal presencial 2x por semana".</p>
+   :<ul className="space-y-2">{list.map(p=><li key={p.package_id} className={card+' flex flex-wrap items-start justify-between gap-2'+(p.active?'':' opacity-60')}>
+    <div className="min-w-0"><PackageInfo p={p}/><span className="block text-xs text-[#626274]">{p.active?'Ativo':'Desativado'} · {p.students} aluno{p.students===1?'':'s'} neste pacote</span></div>
+    <Button type="button" variant="outline" onClick={()=>startEdit(p)}>Editar</Button></li>)}</ul>}
+  {msg&&<p role="status" className="text-sm font-semibold text-[#3d5410]">{msg}</p>}
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+ </section>
+}
+
+// Vitrine: pacotes ativos do profissional.
+export function ShowcasePackages({pro}:{pro:string}){
+ const [list,setList]=useState<ProPackage[]>([])
+ useEffect(()=>{let live=true;packagesOf(pro).then(l=>{if(live)setList(l)}).catch(()=>undefined);return()=>{live=false}},[pro])
+ if(!list.length)return null
+ return <section className="space-y-2 rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4" aria-label="Pacotes">
+  <h3 className="font-extrabold">Pacotes</h3>
+  <ul className="grid gap-2 md:grid-cols-2">{list.map(p=><li key={p.package_id} className="rounded-md bg-slate-50 p-3"><PackageInfo p={p}/></li>)}</ul>
+  <p className="text-xs text-[#626274]">Para contratar, peça para ser acompanhado e combine com o profissional pelas mensagens.</p>
+ </section>
+}
+
+// Profissional: na ficha do aluno, escolhe um dos seus pacotes e, se quiser, liga a mensalidade.
+export function PackageEditor({studentId,name,onPackages}:{studentId:string,name:string,onPackages?:()=>void}){
+ const [pkg,setPkg]=useState<CoachingPackage|null|undefined>(undefined),[catalog,setCatalog]=useState<ProPackage[]>([]),[choice,setChoice]=useState(''),[note,setNote]=useState(''),[fee,setFee]=useState(false),[due,setDue]=useState('10')
+ const [busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[error,setError]=useState('')
+ const load=useCallback(()=>{
+  Promise.all([coachingPackage(studentId),listMyPackages()]).then(([p,c])=>{setPkg(p);setCatalog(c);setChoice(p?.package_id??'');setNote(p?.note??'');setFee(false)})
+   .catch(err=>{setPkg(null);setError(errorText(err,'Não foi possível carregar o pacote.'))})},[studentId])
+ useEffect(()=>{load()},[load])
+ const picked=catalog.find(c=>c.package_id===choice)
+ async function save(remove=false){setBusy(true);setError('');setMsg('')
+  try{await assignCoachingPackage({student:studentId,package:remove?null:choice||null,note,feeDueDay:!remove&&fee?Number(due):null})
+   setMsg(remove?'Pacote retirado.':fee?'Pacote salvo e mensalidade ligada com o preço do pacote.':'Pacote salvo. O aluno já vê em "Meu acompanhamento".');load()}
   catch(err){setError(errorText(err,'Não foi possível salvar.'))}finally{setBusy(false)}}
  if(pkg===undefined)return <p role="status">Carregando…</p>
  const first=name.split(' ')[0]
+ const options=catalog.filter(c=>c.active||c.package_id===pkg?.package_id)
  return <section className={card+' space-y-3'} aria-label="Pacote do aluno">
   <h3 className="font-extrabold">Pacote de {first}</h3>
-  <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(MODALITIES) as Modality[]).map(k=><button key={k} type="button" aria-pressed={modality===k} onClick={()=>setModality(k)}
-   className={'rounded-[10px_22px_10px_22px] border p-3 text-left '+(modality===k?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white')}>
-   <span className="block font-bold">{MODALITIES[k].emoji} {MODALITIES[k].label}</span><span className="block text-xs opacity-80">{MODALITIES[k].hint}</span></button>)}</div>
-  {modality&&modality!=='offline'&&<label className="block text-sm font-semibold">Aulas por mês no pacote (opcional)<Input type="number" min={1} max={60} value={sessions} onChange={e=>setSessions(e.target.value)} placeholder="Ex.: 8"/></label>}
-  {modality&&<label className="block text-sm font-semibold">Observação (opcional)<Input maxLength={300} value={note} onChange={e=>setNote(e.target.value)} placeholder="Ex.: terças e quintas às 7h na academia"/></label>}
-  <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy||(!modality&&!pkg?.modality)} onClick={()=>void save()}>{busy?'Salvando…':'Salvar pacote'}</Button>
-   {pkg?.modality&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setModality('');setSessions('');setNote('')}}>Tirar pacote</Button>}</div>
+  {pkg?.modality&&<p className="text-sm font-semibold">Atual: {packageLine(pkg)}{pkg.price_cents!==null?` · ${priceText(pkg)}`:''}</p>}
+  {!options.length?<p className="text-sm">Você ainda não criou pacotes. Crie em <b>Meus pacotes</b> (nome, tipo, preço e o que inclui) e volte aqui para escolher.
+   {onPackages&&<Button type="button" variant="outline" className="ml-2" onClick={onPackages}>Abrir Meus pacotes</Button>}</p>
+  :<div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Pacotes">{options.map(c=><button key={c.package_id} type="button" role="radio" aria-checked={choice===c.package_id} onClick={()=>setChoice(c.package_id)}
+    className={'rounded-[10px_22px_10px_22px] border p-3 text-left '+(choice===c.package_id?'border-[#33325a] bg-[#33325a] !text-white':'border-[#dddee4] bg-white')}><PackageInfo p={c}/></button>)}</div>}
+  {choice&&<label className="block text-sm font-semibold">Observação para {first} (opcional)<Input maxLength={300} value={note} onChange={e=>setNote(e.target.value)} placeholder="Ex.: terças e quintas às 7h na academia"/></label>}
+  {picked&&(picked.price_cents??0)>=1000&&<div className="flex flex-wrap items-center gap-2 text-sm"><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={fee} onChange={e=>setFee(e.target.checked)}/>Cobrar a mensalidade de {money(picked.price_cents??0)} pelo app</label>
+   {fee&&<label className="flex items-center gap-1">vence todo dia<Input className="w-20" type="number" min={1} max={28} value={due} onChange={e=>setDue(e.target.value)}/></label>}</div>}
+  <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy||!choice} onClick={()=>void save()}>{busy?'Salvando…':'Salvar pacote'}</Button>
+   {pkg?.modality&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void save(true)}>Tirar pacote</Button>}</div>
   {pkg&&<p className="text-sm text-[#626274]">Neste mês: {pkg.sessions_done} aula{pkg.sessions_done===1?'':'s'} concluída{pkg.sessions_done===1?'':'s'}{pkg.sessions_month?` de ${pkg.sessions_month}`:''}, {pkg.sessions_reviewed} avaliada{pkg.sessions_reviewed===1?'':'s'} por {first}
    {pkg.modality&&pkg.modality!=='presencial'?` · acompanhamento do mês: ${pkg.month_rating?'★'.repeat(pkg.month_rating):'ainda não avaliado (o app pede a partir do dia 20)'}`:''}.</p>}
   <p className="text-xs text-[#626274]">Só contam pontos as aulas que você marcar como concluídas <b>e</b> que o aluno avaliar. Nos pacotes semipresencial, online e offline, a avaliação do mês também vale 1 serviço.</p>
