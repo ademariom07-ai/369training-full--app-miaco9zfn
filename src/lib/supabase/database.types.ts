@@ -989,6 +989,14 @@ export type Database = {
         Args: { p_student: string | null }
         Returns: { professional_id: string; professional_name: string; student_id: string; modality: string | null; sessions_month: number | null; note: string | null; sessions_done: number; sessions_reviewed: number; month_rating: number | null; month_review_open: boolean; package_id: string | null; package_name: string | null; price_cents: number | null }[]
       }
+      pro_coaching_overview: {
+        Args: Record<string, never>
+        Returns: { student_id: string; student_name: string; package_id: string | null; package_name: string | null; modality: string | null; sessions_month: number | null; sessions_done: number; sessions_reviewed: number; to_close: number; awaiting_review: number; missed_reported: number; month_rating: number | null; month_review_due: boolean; late_charges: number; last_rating: number | null }[]
+      }
+      pro_sessions_to_close: {
+        Args: Record<string, never>
+        Returns: { appointment_id: string; student_id: string; student_name: string; service_name: string; starts_at: string; status: string; review_happened: boolean | null; review_rating: number | null; review_comment: string | null }[]
+      }
       my_pending_reviews: {
         Args: Record<string, never>
         Returns: { kind: string; ref: string; professional_id: string; professional_name: string; title: string; starts_at: string | null; month: string | null }[]

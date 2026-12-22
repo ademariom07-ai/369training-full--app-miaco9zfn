@@ -1,4 +1,4 @@
--- SQL 80 e 81: pacotes do profissional, pacote do aluno, avaliação por aula e do mês, e pontos. Tudo é desfeito no final.
+-- SQL 80, 81 e 82: pacotes do profissional, pacote do aluno, avaliação por aula e do mês, e pontos. Tudo é desfeito no final.
 do $test$
 declare pro uuid := gen_random_uuid(); stu uuid := gen_random_uuid(); other uuid := gen_random_uuid(); ap1 uuid; ap2 uuid; ap3 uuid; k1 uuid; k2 uuid; k3 uuid;
  r record; n integer; checks integer := 0; m date;
@@ -80,16 +80,25 @@ begin
     -- Pacote offline não guarda aulas por mês; tirar o pacote apaga.
     set local role authenticated;
     perform set_config('request.jwt.claims', json_build_object('sub', pro, 'role','authenticated','is_anonymous',false)::text, true);
+    -- SQL 82: painel do profissional.
+    select * into r from public.pro_coaching_overview() where student_id = stu;
+    if r.package_name <> 'Semipresencial Plus' or r.sessions_done <> 1 or r.sessions_reviewed <> 1 or r.to_close <> 1 or r.missed_reported <> 1
+     or r.awaiting_review <> 0 or r.month_rating <> 4 or r.month_review_due or r.last_rating <> 5 then raise exception 'overview %', r; end if; checks := checks + 1;
+    select * into r from public.pro_sessions_to_close();
+    if r.appointment_id <> ap2 or r.status <> 'confirmado' or r.review_happened or r.review_comment <> 'Ela não apareceu' or (select count(*) from public.pro_sessions_to_close()) <> 1 then raise exception 'to close %', r; end if; checks := checks + 1;
     -- Editar o pacote atualiza quem está nele; tirar o pacote apaga.
     perform public.save_pro_package(k1, 'Semipresencial Plus', 'online', 41000, 4, null, true);
     select * into r from public.coaching_package(stu);
     if r.modality <> 'online' or r.sessions_month <> 4 or r.price_cents <> 41000 then raise exception 'sync %', r; end if; checks := checks + 1;
     perform public.assign_coaching_package(stu, null, null, null);
     if (select modality from public.coaching_package(stu)) is not null then raise exception 'delete'; end if; checks := checks + 1;
+    perform set_config('request.jwt.claims', json_build_object('sub', stu, 'role','authenticated','is_anonymous',false)::text, true);
+    begin perform 1 from public.pro_coaching_overview(); raise exception 'aluno vê painel';
+    exception when insufficient_privilege then checks := checks + 1; end;
     reset role;
 
-    if checks <> 24 then raise exception 'unexpected check count %', checks; end if;
-    raise sqlstate 'W3690' using message = '24 package/review checks passed; rolling back fixtures';
+    if checks <> 27 then raise exception 'unexpected check count %', checks; end if;
+    raise sqlstate 'W3690' using message = '27 package/review checks passed; rolling back fixtures';
   exception when sqlstate 'W3690' then null;
   end;
 end $test$;

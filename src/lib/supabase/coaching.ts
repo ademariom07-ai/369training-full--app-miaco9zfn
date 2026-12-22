@@ -87,3 +87,23 @@ export async function reviewCoachingMonth(pro:string,rating:number,comment:strin
  const {error}=await client.rpc('review_coaching_month',{p_pro:pro,p_rating:rating,p_comment:c})
  if(error)throw fail(error,'Não foi possível enviar a avaliação.')
 }
+
+// Painel do profissional (SQL 82).
+export type StudentOverview={student_id:string,student_name:string,package_id:string|null,package_name:string|null,modality:Modality|null,sessions_month:number|null,
+ sessions_done:number,sessions_reviewed:number,to_close:number,awaiting_review:number,missed_reported:number,month_rating:number|null,month_review_due:boolean,late_charges:number,last_rating:number|null}
+export type SessionToClose={appointment_id:string,student_id:string,student_name:string,service_name:string,starts_at:string,status:'confirmado'|'concluido',
+ review_happened:boolean|null,review_rating:number|null,review_comment:string|null}
+const nn=(v:unknown)=>v===null||v===undefined?null:num(v)
+export async function proCoachingOverview(client:Client=getSupabaseClient()):Promise<StudentOverview[]>{
+ const {data,error}=await client.rpc('pro_coaching_overview')
+ if(error)throw fail(error,'Não foi possível carregar o painel.')
+ return (Array.isArray(data)?data:[]).map(r=>({student_id:r.student_id,student_name:r.student_name||'Aluno',package_id:r.package_id??null,package_name:r.package_name??null,
+  modality:isModality(r.modality)?r.modality:null,sessions_month:nn(r.sessions_month),sessions_done:num(r.sessions_done),sessions_reviewed:num(r.sessions_reviewed),to_close:num(r.to_close),
+  awaiting_review:num(r.awaiting_review),missed_reported:num(r.missed_reported),month_rating:nn(r.month_rating),month_review_due:!!r.month_review_due,late_charges:num(r.late_charges),last_rating:nn(r.last_rating)}))
+}
+export async function proSessionsToClose(client:Client=getSupabaseClient()):Promise<SessionToClose[]>{
+ const {data,error}=await client.rpc('pro_sessions_to_close')
+ if(error)throw fail(error,'Não foi possível carregar as aulas.')
+ return (Array.isArray(data)?data:[]).flatMap(r=>r.status==='confirmado'||r.status==='concluido'?[{appointment_id:r.appointment_id,student_id:r.student_id,student_name:r.student_name||'Aluno',
+  service_name:r.service_name,starts_at:r.starts_at,status:r.status as SessionToClose['status'],review_happened:r.review_happened??null,review_rating:nn(r.review_rating),review_comment:r.review_comment??null}]:[])
+}

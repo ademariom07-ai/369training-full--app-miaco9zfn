@@ -3,8 +3,8 @@ import {Star} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {VoiceButton,appendSaid} from '@/components/VoiceButton'
-import {MODALITIES,assignCoachingPackage,coachingPackage,listMyPackages,myPendingReviews,packagesOf,reviewCoachingMonth,reviewSession,saveProPackage,type CoachingPackage,type Modality,type PendingReview,type ProPackage} from '@/lib/supabase/coaching'
-import {dayLabel,money,parseMoney,spDay,timeLabel} from '@/lib/supabase/agenda'
+import {MODALITIES,assignCoachingPackage,coachingPackage,listMyPackages,myPendingReviews,packagesOf,proCoachingOverview,proSessionsToClose,reviewCoachingMonth,reviewSession,saveProPackage,type CoachingPackage,type Modality,type PendingReview,type ProPackage,type SessionToClose,type StudentOverview} from '@/lib/supabase/coaching'
+import {dayLabel,money,parseMoney,proSetAppointment,spDay,timeLabel} from '@/lib/supabase/agenda'
 
 // Pacote do aluno e avaliação por aula / do mês (SQL 80).
 const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
@@ -82,7 +82,7 @@ function PackageInfo({p}:{p:Pick<ProPackage,'name'|'modality'|'price_cents'|'ses
 
 // Profissional: catálogo dos próprios pacotes (o que vende, por quanto). Os ativos aparecem na vitrine.
 type Draft={id:string|null,name:string,modality:Modality,price:string,sessions:string,description:string,active:boolean}
-export function ProPackages(){
+export function ProPackages({embedded=false}:{embedded?:boolean}){
  const [list,setList]=useState<ProPackage[]|null>(null),[edit,setEdit]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[msg,setMsg]=useState('')
  const load=useCallback(()=>{listMyPackages().then(setList).catch(err=>{setList([]);setError(errorText(err,'Não foi possível carregar os pacotes.'))})},[])
  useEffect(()=>{load()},[load])
@@ -96,7 +96,7 @@ export function ProPackages(){
  const startEdit=(p?:ProPackage)=>{setMsg('');setError('');setEdit(p?{id:p.package_id,name:p.name,modality:p.modality,price:p.price_cents===null?'':(p.price_cents/100).toFixed(2).replace('.',','),sessions:p.sessions_month?String(p.sessions_month):'',description:p.description??'',active:p.active}
   :{id:null,name:'',modality:'presencial',price:'',sessions:'',description:'',active:true})}
  return <section className="space-y-4" aria-label="Meus pacotes">
-  <h2 className="text-xl font-bold">Meus pacotes</h2>
+  {!embedded&&<h2 className="text-xl font-bold">Meus pacotes</h2>}
   <p className="text-sm text-[#626274]">Monte os pacotes que você vende: nome, tipo de atendimento, preço por mês e o que inclui. Os ativos aparecem na sua vitrine. Na ficha de cada aluno, você escolhe o pacote dele e pode ligar a mensalidade com o preço do pacote. Aula avulsa continua em Minha agenda → Serviços e valores.</p>
   {!edit&&<Button type="button" onClick={()=>startEdit()}>Novo pacote</Button>}
   {edit&&<div className={card+' space-y-3'}>
@@ -166,5 +166,75 @@ export function PackageEditor({studentId,name,onPackages}:{studentId:string,name
   <p className="text-xs text-[#626274]">Só contam pontos as aulas que você marcar como concluídas <b>e</b> que o aluno avaliar. Nos pacotes semipresencial, online e offline, a avaliação do mês também vale 1 serviço.</p>
   {msg&&<p role="status" className="text-sm font-semibold text-[#3d5410]">{msg}</p>}
   {error&&<p role="alert" className="text-sm">{error}</p>}
+ </section>
+}
+
+// ===================== Painel do profissional (fase 3) =====================
+const stars=(n:number|null)=>n?'★'.repeat(n)+'☆'.repeat(5-n):''
+const pill='rounded-full px-2 py-0.5 text-xs font-bold'
+
+// Aulas que já passaram: marcar concluída ou faltou (com o que o aluno disse) e as que esperam a avaliação do aluno.
+export function SessionsToClose({onChanged,compact=false}:{onChanged?:()=>void,compact?:boolean}){
+ const [list,setList]=useState<SessionToClose[]|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState('')
+ const load=useCallback(()=>{proSessionsToClose().then(setList).catch(()=>setList([]))},[])
+ useEffect(()=>{load()},[load])
+ async function close(id:string,status:'concluido'|'faltou'){setBusy(id);setError('')
+  try{await proSetAppointment(id,status);load();onChanged?.()}catch(err){setError(errorText(err,'Não foi possível atualizar a aula.'))}finally{setBusy('')}}
+ if(list===null)return compact?null:<p role="status">Carregando…</p>
+ const open=list.filter(x=>x.status==='confirmado'),waiting=list.filter(x=>x.status==='concluido')
+ if(compact&&!open.length)return null
+ return <section className={card+' space-y-3'+(open.length?' border-[#f2b705] bg-[#fffbeb]':'')} aria-label="Aulas para fechar">
+  <h3 className="font-extrabold">{open.length?`${open.length} aula${open.length>1?'s':''} para fechar`:'Aulas fechadas'}</h3>
+  {open.length>0?<p className="text-sm text-[#626274]">Marque como concluída (conta nos pontos quando o aluno avaliar) ou faltou.</p>:!compact&&<p className="text-sm">Nenhuma aula esperando por você. 👍</p>}
+  <ul className="space-y-2">{open.slice(0,compact?3:50).map(x=><li key={x.appointment_id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white p-2 text-sm">
+   <span><b>{x.student_name}</b> · {x.service_name} · <span className="capitalize">{dayLabel(spDay(x.starts_at))} {timeLabel(x.starts_at)}</span>
+    {x.review_happened===true&&<span className="block text-xs text-[#3d5410]">Aluno avaliou: <span className="text-[#c99600]">{stars(x.review_rating)}</span>{x.review_comment?` · “${x.review_comment}”`:''}</span>}
+    {x.review_happened===false&&<span className="block text-xs font-semibold text-[#9a3412]">⚠ O aluno disse que a aula não aconteceu{x.review_comment?`: “${x.review_comment}”`:'.'}</span>}</span>
+   <span className="flex gap-2"><Button type="button" disabled={!!busy} onClick={()=>void close(x.appointment_id,'concluido')}>Concluída</Button><Button type="button" variant="outline" disabled={!!busy} onClick={()=>void close(x.appointment_id,'faltou')}>Faltou</Button></span></li>)}</ul>
+  {compact&&open.length>3&&<p className="text-xs">E mais {open.length-3} em Pacotes e acompanhamento.</p>}
+  {!compact&&waiting.length>0&&<details><summary className="min-h-11 cursor-pointer py-2 text-sm font-bold">{waiting.length} concluída{waiting.length>1?'s':''} esperando a avaliação do aluno</summary>
+   <ul className="space-y-1 text-sm">{waiting.map(x=><li key={x.appointment_id}>{x.student_name} · {x.service_name} · <span className="capitalize">{dayLabel(spDay(x.starts_at))}</span></li>)}</ul>
+   <p className="text-xs text-[#626274]">O app pede a avaliação ao aluno. Se quiser, lembre-o pelas mensagens: sem a avaliação, a aula não conta pontos.</p></details>}
+  {error&&<p role="alert" className="text-sm">{error}</p>}
+ </section>
+}
+
+// Um cartão por aluno ativo: pacote, aulas do mês, avaliações e mensalidade.
+export function CoachingBoard({onStudent}:{onStudent?:(id:string)=>void}){
+ const [rows,setRows]=useState<StudentOverview[]|null>(null),[v,setV]=useState(0),[error,setError]=useState('')
+ useEffect(()=>{proCoachingOverview().then(setRows).catch(err=>{setRows([]);setError(errorText(err,'Não foi possível carregar o painel.'))})},[v])
+ const total=(rows??[]).reduce((a,r)=>({done:a.done+r.sessions_done,rev:a.rev+r.sessions_reviewed,nopkg:a.nopkg+(r.package_id||r.modality?0:1),late:a.late+(r.late_charges?1:0)}),{done:0,rev:0,nopkg:0,late:0})
+ return <div className="space-y-4">
+  <SessionsToClose onChanged={()=>setV(n=>n+1)}/>
+  {rows===null?<p role="status">Carregando…</p>:!rows.length?<p className={card}>{error||'Você ainda não tem alunos ativos.'}</p>:<>
+   <div className="grid gap-2 sm:grid-cols-4">{[[`${rows.length}`,'alunos ativos'],[`${total.done}`,'aulas concluídas no mês'],[`${total.rev}`,'avaliadas (contam pontos)'],[`${total.nopkg}`,'sem pacote']].map(([n,l])=>
+    <div key={l} className={card+' text-center'}><p className="text-2xl font-extrabold">{n}</p><p className="text-xs text-[#626274]">{l}</p></div>)}</div>
+   <ul className="grid gap-3 md:grid-cols-2">{rows.map(r=>{const m=r.modality?MODALITIES[r.modality]:null
+    return <li key={r.student_id} className={card+' space-y-2'}>
+     <div className="flex items-start justify-between gap-2"><p className="font-extrabold">{r.student_name}</p>{r.last_rating!==null&&<span className="text-sm text-[#c99600]" aria-label={`Última nota ${r.last_rating}`}>{stars(r.last_rating)}</span>}</div>
+     <p className="text-sm">{m?<>{m.emoji} {r.package_name||m.label}</>:<span className="text-[#9a3412]">Sem pacote</span>}</p>
+     {r.modality!=='offline'&&<p className="text-sm">Aulas no mês: <b>{r.sessions_done}{r.sessions_month?` de ${r.sessions_month}`:''}</b> · {r.sessions_reviewed} avaliada{r.sessions_reviewed===1?'':'s'}</p>}
+     {r.modality&&r.modality!=='presencial'&&<p className="text-sm">Acompanhamento do mês: {r.month_rating?<span className="text-[#c99600]">{stars(r.month_rating)}</span>:'ainda não avaliado'}</p>}
+     <div className="flex flex-wrap gap-1">
+      {r.to_close>0&&<span className={pill+' bg-amber-100 text-amber-900'}>{r.to_close} para fechar</span>}
+      {r.awaiting_review>0&&<span className={pill+' bg-slate-100'}>{r.awaiting_review} esperando avaliação</span>}
+      {r.missed_reported>0&&<span className={pill+' bg-red-100 text-red-900'}>{r.missed_reported} “não aconteceu”</span>}
+      {r.late_charges>0&&<span className={pill+' bg-red-100 text-red-900'}>mensalidade atrasada</span>}
+     </div>
+     {onStudent&&<Button type="button" variant="outline" onClick={()=>onStudent(r.student_id)}>{r.package_id||r.modality?'Abrir ficha':'Escolher pacote'}</Button>}
+    </li>})}</ul>
+   {total.late>0&&<p className="text-xs text-[#626274]">Mensalidades: veja e cobre em Check-ins e mensalidades.</p>}
+  </>}
+ </div>
+}
+
+// Tela do profissional: acompanhamento do mês + catálogo de pacotes.
+export function ProCoaching({onStudent}:{onStudent?:(id:string)=>void}){
+ const [tab,setTab]=useState<'painel'|'pacotes'>('painel')
+ return <section className="space-y-4" aria-label="Pacotes e acompanhamento">
+  <h2 className="text-xl font-bold">Pacotes e acompanhamento</h2>
+  <div className="flex flex-wrap gap-2" role="tablist">{([['painel','Acompanhamento do mês'],['pacotes','Meus pacotes']] as const).map(([k,l])=>
+   <Button key={k} type="button" role="tab" aria-selected={tab===k} variant={tab===k?'default':'outline'} onClick={()=>setTab(k)}>{l}</Button>)}</div>
+  {tab==='painel'?<CoachingBoard onStudent={onStudent}/>:<ProPackages embedded/>}
  </section>
 }
