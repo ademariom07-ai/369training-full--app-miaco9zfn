@@ -25,8 +25,9 @@ describe('fase 3: treino e dieta',()=>{
  it('IA: dias e tempo validados antes de chamar o servidor',async()=>{
   await expect(generateRoutine('treino','11111111-1111-4111-8111-111111111111',{goal:'x',level:'x',days:[],minutes:45,place:'',equipment:'',limitations:''},{} as never)).rejects.toThrow('dias')
  })
- it('menus: aluno e parceiro têm IA; admin e parceiro pendente não',()=>{
-  expect(roleMenu({role:'aluno',approved:false}).map(i=>i.id)).toEqual(expect.arrayContaining(['treino','ia']))
+ it('menus: parceiro tem IA; o aluno pede pelo Meu treino (uma porta só); admin e parceiro pendente não',()=>{
+  expect(roleMenu({role:'aluno',approved:false}).map(i=>i.id)).toContain('treino')
+  expect(roleMenu({role:'aluno',approved:false}).map(i=>i.id)).not.toContain('ia')
   expect(roleMenu({role:'profissional',approved:true}).map(i=>i.id)).toEqual(expect.arrayContaining(['treinos','ia']))
   expect(roleMenu({role:'admin',approved:false}).map(i=>i.id)).not.toContain('ia')
   expect(roleMenu({role:'profissional',approved:false}).map(i=>i.id)).not.toContain('ia')

@@ -3,6 +3,7 @@ const Evolution=lazy(()=>import('@/components/Evolution'))
 const WorkoutRunner=lazy(()=>import('@/components/WorkoutRunner'))
 const ProBody=lazy(()=>import('@/components/BodyProgress').then(m=>({default:m.ProBody})))
 const RunTests=lazy(()=>import('@/components/RunTests'))
+import {CoachingSummary,MyPlans,OriginBadge,TodayCard,fromPro} from '@/components/StudentTraining'
 import {Apple,ArrowDown,ArrowUp,CheckCircle2,Circle,Dumbbell,Footprints,GripVertical,LineChart as ChartIcon,Plus,Sparkles,Trash2} from 'lucide-react'
 import {canMoveItem,moveItem,type Spot} from '@/lib/routineMove'
 import {applyWeek,currentWeek,type Weeks} from '@/lib/periodization'
@@ -26,7 +27,7 @@ const card='rounded-[12px_30px_12px_30px] border border-[#dddee4] bg-white p-4'
 const sourceLabel=(r:Routine)=>r.source==='ia_aluno'?'Sugestão da IA':r.source==='ia_profissional'?`Por ${r.author_name}, com apoio de IA`:`Por ${r.author_name}`
 
 // Mostra um plano. Treino: semana com o dia de hoje em destaque, exercícios com vídeo. Dieta: refeições.
-export function RoutineDisplay({routine,logs,canLog,onToggle,logSlot}:{routine:Routine,logs:{day_key:string,done_on:string}[],canLog:boolean,onToggle?:(day:DayKey|'todos',done:boolean)=>void,logSlot?:(day:TrainingDay)=>React.ReactNode}){
+export function RoutineDisplay({routine,logs,canLog,onToggle,logSlot,foldNotes=false}:{routine:Routine,logs:{day_key:string,done_on:string}[],canLog:boolean,onToggle?:(day:DayKey|'todos',done:boolean)=>void,logSlot?:(day:TrainingDay)=>React.ReactNode,foldNotes?:boolean}){
  const today=todayInfo(),library=useExerciseLibrary()
  const trainingDays='days' in routine.structure?routine.structure.days:[]
  const [open,setOpen]=useState<DayKey>(trainingDays.some(d=>d.key===today.day)?today.day:(trainingDays[0]?.key??'seg'))
@@ -46,7 +47,7 @@ export function RoutineDisplay({routine,logs,canLog,onToggle,logSlot}:{routine:R
  const raw=days.find(d=>d.key===open),day=raw&&applyWeek(raw,week)
  return <div className="space-y-3">
   {weeks&&<WeekBanner weeks={weeks}/>}
-  {routine.notes&&<p className={card}>{routine.notes}</p>}
+  {routine.notes&&(foldNotes?<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Sobre este plano</summary><p className="mt-2 whitespace-pre-line">{routine.notes}</p></details>:<p className={card}>{routine.notes}</p>)}
   <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Dias da semana">{dayKeys.map(k=>{const has=days.find(d=>d.key===k)
    return <button key={k} type="button" role="tab" aria-selected={open===k} disabled={!has} onClick={()=>setOpen(k)} className={'min-h-11 min-w-14 shrink-0 rounded-[8px_16px_8px_16px] border px-2 text-sm font-bold '+(open===k?'border-[#33325a] bg-[#33325a] text-[#f7f6f2]':has?'border-[#a5ce41] bg-white':'border-[#eeedf4] bg-[#f7f6f2] text-[#b0b0bb]')}>
     {dayShort[k]}{k===today.day&&<span className="block text-[10px] font-semibold">hoje</span>}{has&&doneToday(k)&&' ✓'}</button>})}</div>
@@ -67,7 +68,7 @@ export function RoutineDisplay({routine,logs,canLog,onToggle,logSlot}:{routine:R
 }
 
 // Aluno: "Meu treino / dieta".
-export function StudentRoutines({owner,onAi,legacy}:{owner:string,onAi:()=>void,legacy?:React.ReactNode}){
+export function StudentRoutines({owner,onAi,onIsis,onOpen,legacy}:{owner:string,onAi:()=>void,onIsis?:()=>void,onOpen?:(view:string)=>void,legacy?:React.ReactNode}){
  const [kind,setKind]=useState<Kind|'evolucao'|'corrida'>('treino'),[rows,setRows]=useState<Routine[]>([]),[logs,setLogs]=useState<{day_key:string,done_on:string}[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('')
  const load=useCallback(async()=>{setLoading(true);setError('');try{setRows(await listRoutines(null))}catch(err){setError(errorText(err,'Não foi possível carregar.'))}finally{setLoading(false)}},[])
  useEffect(()=>{void load()},[load,owner])
@@ -95,13 +96,17 @@ export function StudentRoutines({owner,onAi,legacy}:{owner:string,onAi:()=>void,
   {error&&<p role="alert">{error}</p>}
   {kind==='treino'&&active&&running?<Suspense fallback={<p role="status">Carregando…</p>}><WorkoutRunner plan={active.plan_id} day={running} sessions={sessions} coach={active.author_id!==active.student_id&&active.author_name?active.author_name:null} onClose={()=>setRunning(null)} onSaved={()=>{setRunning(null);refresh()}}/></Suspense>
   :kind==='evolucao'?<Suspense fallback={<p role="status">Carregando…</p>}><Evolution student={null} owner={owner}/></Suspense>
-  :kind==='corrida'?<Suspense fallback={<p role="status">Carregando…</p>}><RunTests student={null}/></Suspense>:loading?<p role="status">Carregando…</p>:active?<><div><h3 className="text-xl font-extrabold">{active.title}</h3><p className="text-sm text-[#626274]">{sourceLabel(active)}{active.source==='ia_aluno'&&' · não substitui a orientação de um profissional'}</p></div>
-   <RoutineDisplay routine={active} logs={logs} canLog onToggle={(d,v)=>void toggle(d,v)} logSlot={active.kind==='treino'?logSlot:undefined}/>
+  :kind==='corrida'?<Suspense fallback={<p role="status">Carregando…</p>}><RunTests student={null}/></Suspense>:loading?<p role="status">Carregando…</p>:active?<><div className="space-y-1"><OriginBadge routine={active}/><h3 className="text-xl font-extrabold">{active.title}</h3>{active.source==='ia_aluno'&&<p className="text-sm text-[#626274]">Sugestão da IA · não substitui a orientação de um profissional</p>}</div>
+   {active.kind==='treino'&&<TodayCard routine={active} logs={logs} onStart={day=>{setLogging(null);setRunning(day);try{window.scrollTo({top:0})}catch{/* sem rolagem */}}}/>}
+   {onOpen&&<CoachingSummary proName={rows.find(r=>r.status==='publicado'&&fromPro(r))?.author_name??null} onOpen={onOpen}/>}
+   <RoutineDisplay routine={active} logs={logs} canLog onToggle={(d,v)=>void toggle(d,v)} logSlot={active.kind==='treino'?logSlot:undefined} foldNotes/>
    {active.kind==='treino'&&sessions.length>1&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Meu histórico ({sessions.length})</summary><div className="mt-2 space-y-2">{sessions.slice(0,30).map(s=><SessionCard key={s.session_id} session={s} history={sessions}/>)}</div></details>}</>
   :<div className={card}><p className="font-semibold">{kind==='treino'?'Você ainda não tem um treino.':'Você ainda não tem uma dieta.'}</p>
    <p className="text-sm">{kind==='treino'?'Seu profissional monta o treino por aqui. Se ainda não tem um, encontre em "Encontrar profissionais" ou gere uma sugestão com a IA.':'A dieta é feita por um nutricionista. Encontre um em "Encontrar profissionais" › Nutrição.'}</p>
-   {kind==='treino'&&<Button type="button" className="mt-3" onClick={onAi}><Sparkles aria-hidden="true" className="mr-2 h-4 w-4"/>Gerar treino com IA</Button>}</div>}
-  {review&&<p className={card+' border-amber-300 bg-amber-50'}>Seu treino sugerido pela IA ("{review.title}") está com o seu profissional para revisão.</p>}
+   {kind==='treino'&&<div className="mt-3 flex flex-wrap gap-2">{onIsis&&<Button type="button" onClick={onIsis}><Sparkles aria-hidden="true" className="mr-2 h-4 w-4"/>Pedir treino à Ísis</Button>}<Button type="button" variant={onIsis?'outline':'default'} onClick={onAi}>{onIsis?'Montar pelo questionário':'Gerar treino com IA'}</Button></div>}</div>}
+  {(kind==='treino'||kind==='dieta')&&!loading&&!running&&<MyPlans rows={rows} kind={kind} active={active} onChanged={()=>void load()} onIsis={active?onIsis:undefined} onForm={active?onAi:undefined}/>}
+  {review&&!active&&<p className={card+' border-amber-300 bg-amber-50'}>Seu treino sugerido pela IA ("{review.title}") está com o seu profissional para revisão.</p>}
+  {onOpen&&!running&&!active&&(kind==='treino'||kind==='dieta')&&<CoachingSummary proName={rows.find(r=>r.status==='publicado'&&fromPro(r))?.author_name??null} onOpen={onOpen}/>}
   {legacy&&<details className={card}><summary className="min-h-11 cursor-pointer py-2 font-bold">Planos anteriores (texto)</summary><div className="mt-3">{legacy}</div></details>}
  </section>
 }

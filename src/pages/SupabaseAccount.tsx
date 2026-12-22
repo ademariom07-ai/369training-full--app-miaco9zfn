@@ -199,7 +199,7 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
    'meus-exercicios':()=>panel(<ExerciseLibraryManager key={'lib'+profile.id} role="profissional"/>),
    biblioteca:()=>panel(<ExerciseLibraryManager key={'libadm'+profile.id} role="admin"/>),
    vitrine:()=>panel(<MyShowcase key={'vitrine'+profile.id} owner={profile.id} disabled={busy}/>),
-   treino:()=><>{panel(<StudentRoutines key={'rt'+profile.id} owner={profile.id} onAi={()=>openView('ia')} legacy={training}/>)}<ContentHighlights key={'ch'+profile.id} owner={profile.id} onView={openView}/></>,
+   treino:()=><>{panel(<StudentRoutines key={'rt'+profile.id} owner={profile.id} onAi={()=>openView('ia')} onIsis={()=>openView('isis-aluno')} onOpen={openView} legacy={training}/>)}<ContentHighlights key={'ch'+profile.id} owner={profile.id} onView={openView}/></>,
    desafios:()=>panel(<StudentChallenges key={'dc'+profile.id} owner={profile.id}/>),
    'desafios-pro':()=>panel(<ChallengeManager key={'dcp'+profile.id} owner={profile.id} role="profissional"/>),
    radar:()=>panel(<Radar key={'rd'+profile.id} owner={profile.id}/>),
