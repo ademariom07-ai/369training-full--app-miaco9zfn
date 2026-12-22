@@ -969,6 +969,26 @@ export type Database = {
         Args: { p_student: string | null; p_limit: number }
         Returns: { id: string; student_id: string; professional_name: string; title: string; questions: Json; answers: Json; period_start: string; created_at: string; seen: boolean }[]
       }
+      save_coaching_package: {
+        Args: { p_student: string; p_modality: string | null; p_sessions: number | null; p_note: string | null }
+        Returns: undefined
+      }
+      coaching_package: {
+        Args: { p_student: string | null }
+        Returns: { professional_id: string; professional_name: string; student_id: string; modality: string | null; sessions_month: number | null; note: string | null; sessions_done: number; sessions_reviewed: number; month_rating: number | null; month_review_open: boolean }[]
+      }
+      my_pending_reviews: {
+        Args: Record<string, never>
+        Returns: { kind: string; ref: string; professional_id: string; professional_name: string; title: string; starts_at: string | null; month: string | null }[]
+      }
+      review_session: {
+        Args: { p_appointment: string; p_happened: boolean; p_rating: number | null; p_comment: string | null }
+        Returns: undefined
+      }
+      review_coaching_month: {
+        Args: { p_pro: string; p_rating: number; p_comment: string | null }
+        Returns: undefined
+      }
       my_pending_checkins: {
         Args: Record<string, never>
         Returns: { form_id: string; title: string; questions: Json; period_start: string; professional_name: string }[]

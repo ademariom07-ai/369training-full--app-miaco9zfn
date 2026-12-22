@@ -2,6 +2,7 @@ import React,{Suspense,lazy,useState} from 'react'
 import {Activity,ArrowLeft,Dumbbell,MessageCircle,Ruler} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {RatingBadge,ReviewButton} from '@/components/Reviews'
+import {PackageEditor} from '@/components/Coaching'
 import type {ParticipantLink} from '@/lib/supabase/participantLinks'
 
 const ProRoutines=lazy(()=>import('@/components/Routines').then(m=>({default:m.ProRoutines})))
@@ -30,6 +31,7 @@ export default function StudentHub({owner,link,onBack,onChat,onAi,onRevoke}:{own
    </div>
   </header>
   <div className="flex flex-wrap gap-2" role="tablist" aria-label="Seções da ficha">{tabs.map(([k,l,Icon])=><Button key={k} type="button" role="tab" aria-selected={tab===k} variant={tab===k?'default':'outline'} onClick={()=>setTab(k)}><Icon aria-hidden="true" className="mr-2 h-4 w-4"/>{l}</Button>)}</div>
+  <PackageEditor key={'pk'+link.student_id} studentId={link.student_id} name={name}/>
   <div className={card}><Suspense fallback={<p role="status">Carregando…</p>}>
    {tab==='treinos'&&<ProRoutines key={'r'+link.student_id} owner={owner} links={[link]} onAi={onAi} focus/>}
    {tab==='atividade'&&<ProActivity key={'a'+link.student_id} student={link.student_id} owner={owner} only/>}

@@ -25,6 +25,9 @@ begin
             (p1, a1, 'Treino', 'presencial', now() - interval '3 minutes', now() - interval '2 minutes', 0, 0, 0, 'concluido', 'aluno'),
             (p1, a1, 'Treino', 'presencial', now() - interval '4 minutes', now() - interval '3 minutes', 0, 0, 0, 'cancelado', 'aluno');
     insert into public.reviews(reviewer_id, reviewee_id, direction, rating, created_at) values (a1, p1, 'aluno_profissional', 5, now() - interval '150 seconds');
+    -- SQL 80: a aula só vale ponto com a avaliação do aluno (session_reviews). Ana avaliou a mais recente.
+    insert into public.session_reviews(appointment_id, student_id, professional_id, happened, rating)
+     select a.id, a1, p1, true, 5 from public.appointments a where a.student_id = a1 and a.status = 'concluido' order by a.starts_at desc limit 1;
     -- Indicações: dois novos entram pelo código da Paula.
     set local role authenticated;
     perform set_config('request.jwt.claims', json_build_object('sub', p1, 'role','authenticated','is_anonymous',false)::text, true);
@@ -45,7 +48,7 @@ begin
     select * into r from wellness_private.points_of(p2, m);
     if r.tier <> 'pro_parceiro' or r.services <> 150 or r.rating <> 5 or r.points <> 2 * 150 + 5 + r.months then raise exception 'p2 %', r; end if; checks := checks + 1;
     select * into r from wellness_private.points_of(a1, m);
-    if r.tier <> 'basico' or r.services <> 2 or r.points <> 1 * 2 + 5 + r.months then raise exception 'a1 %', r; end if; checks := checks + 1;
+    if r.tier <> 'basico' or r.services <> 1 or r.points <> 1 * 1 + 5 + r.months then raise exception 'a1 %', r; end if; checks := checks + 1;
     select * into r from wellness_private.points_of(a2, m);
     if r.tier <> 'pro' or r.services <> 20 or r.points <> 2 * 20 + 5 + r.months then raise exception 'a2 %', r; end if; checks := checks + 1;
     select * into r from wellness_private.points_of(n1, m);

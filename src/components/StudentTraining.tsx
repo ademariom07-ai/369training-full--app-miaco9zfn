@@ -4,6 +4,7 @@ import {Button} from '@/components/ui/button'
 import {applyWeek,currentWeek} from '@/lib/periodization'
 import {dayKeys,dayLabels,dayShort,hasWorkoutDraft,publishRoutine,todayInfo,type DayKey,type Kind,type Routine,type TrainingDay} from '@/lib/supabase/routines'
 import {dayLabel,money,myAppointments,spDay,timeLabel,type MyAppointment} from '@/lib/supabase/agenda'
+import {PendingReviews,packageLine,useMyPackage} from '@/components/Coaching'
 import {listCoachingCharges,myPendingCheckins,type CoachingCharge,type PendingCheckin} from '@/lib/supabase/routineAutomation'
 
 // Blocos do "Meu treino" do aluno (fase 1 da revisão do fluxo): de onde vem o plano, o treino de hoje no topo,
@@ -81,6 +82,7 @@ export function CoachingSummary({proName,onOpen}:{proName:string|null,onOpen:(vi
    const next=apps.filter(x=>(x.status==='confirmado'||x.status==='aguardando_sinal')&&new Date(x.ends_at).getTime()>now).sort((x,y)=>x.starts_at.localeCompare(y.starts_at))[0]??null
    setData({next,checkins:c.status==='fulfilled'?c.value:[],charges:(m.status==='fulfilled'?m.value:[]).filter(x=>x.status==='aberta')})})
   return()=>{live=false}},[])
+ const pkg=useMyPackage()
  if(!data)return null
  const name=proName||data.next?.professional_name||data.checkins[0]?.professional_name||data.charges[0]?.professional_name||null
  if(!name)return <section className={card+' space-y-2'} aria-label="Meu acompanhamento"><p className="font-extrabold">Treine com acompanhamento</p>
@@ -90,6 +92,8 @@ export function CoachingSummary({proName,onOpen}:{proName:string|null,onOpen:(vi
  const row='flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 p-2 text-sm'
  return <section className={card+' space-y-2'} aria-label="Meu acompanhamento">
   <p className="flex items-center gap-2 font-extrabold"><UserRound aria-hidden="true" className="h-5 w-5"/>Meu acompanhamento · {name}</p>
+  {pkg&&packageLine(pkg)&&<p className="text-sm font-semibold text-[#33325a]">{packageLine(pkg)}{pkg.note?<span className="block text-xs font-normal text-[#626274]">{pkg.note}</span>:null}</p>}
+  <PendingReviews/>
   <div className={row}><span className="flex items-center gap-2"><CalendarDays aria-hidden="true" className="h-4 w-4"/>{data.next?<span>Próxima aula: <b className="capitalize">{dayLabel(spDay(data.next.starts_at))} às {timeLabel(data.next.starts_at)}</b> · {data.next.service_name}{data.next.status==='aguardando_sinal'?' (falta o sinal)':''}</span>:'Nenhuma aula marcada'}</span>
    <Button type="button" variant="outline" onClick={()=>onOpen('agenda')}>{data.next?'Ver agenda':'Agendar'}</Button></div>
   {data.checkins.length>0&&<div className={row}><span className="flex items-center gap-2"><ClipboardCheck aria-hidden="true" className="h-4 w-4"/>Check-in pendente: <b>{data.checkins[0].title}</b></span><Button type="button" onClick={()=>onOpen('checkin')}>Responder</Button></div>}
