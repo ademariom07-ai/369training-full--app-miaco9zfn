@@ -16,7 +16,7 @@ export default defineConfig({
   'import.meta.env.VITE_BUILD_ID':JSON.stringify(process.env.BUILD_ID||'dev'),
   'import.meta.env.VITE_SUPABASE_URL':JSON.stringify('https://elahjmtboqhqqxmoaths.supabase.co'),
   // Anti-robô (Cloudflare Turnstile): chave PÚBLICA do site. Vazia = sem verificação (a secreta fica só no Supabase).
-  'import.meta.env.VITE_TURNSTILE_SITE_KEY':JSON.stringify(process.env.TURNSTILE_SITE_KEY||''),
+  'import.meta.env.VITE_TURNSTILE_SITE_KEY':JSON.stringify(process.env.TURNSTILE_SITE_KEY||'0x4AAAAAAHBp6lG0Jc59Tg4h'),
   'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':JSON.stringify('sb_publishable_U3WJRl0zpZDEFzAgguf3bQ_ihiwn_-O'),
  },
  build:{outDir:'access-dist',emptyOutDir:true,sourcemap:false,assetsDir:'access-assets',rolldownOptions:{input:path.resolve(__dirname,'acesso.html')}},
