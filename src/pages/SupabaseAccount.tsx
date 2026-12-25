@@ -1,4 +1,5 @@
 import {menuBadges,markMenuSeen,SEEN_AREAS} from '@/lib/supabase/badges'
+import {AntiBot,antiBotOn} from '@/components/AntiBot'
 import {radarMySpecialty} from '@/lib/supabase/radar'
 import {PendingVideosNotice} from '@/components/VideoFeed'
 import {unreadTotal} from '@/lib/supabase/chat'
@@ -94,6 +95,9 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
  const [state,setState]=useState(initial),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[message,setMessage]=useState(''),[links,setLinks]=useState<ParticipantLink[]>([]),[linkError,setLinkError]=useState(''),[linksLoading,setLinksLoading]=useState(false),[linkPage,setLinkPage]=useState(1),[ending,setEnding]=useState<ParticipantLink|null>(null),[linkOwner,setLinkOwner]=useState<string|null>(null)
  const [mode,setMode]=useState<'login'|'signup'|'recover'>(()=>{try{return new URLSearchParams(window.location.search).get('perfil')==='parceiro'?'signup':'login'}catch{return 'login'}}),[confirmation,setConfirmation]=useState(''),[notice,setNotice]=useState('')
  const [fullName,setFullName]=useState(''),[phone,setPhone]=useState(''),[code,setCode]=useState(''),[codeSent,setCodeSent]=useState(false)
+ // Anti-robô: o token vale uma tentativa; depois de cada uma, o widget gera outro.
+ const [botToken,setBotToken]=useState(''),[botReset,setBotReset]=useState(0)
+ const needsBot=antiBotOn()&&!botToken
  const [view,setView]=useState(()=>typeof window==='undefined'?'':decodeURIComponent(window.location.hash.slice(1)).split(/[?&]/)[0])
  const [specialty,setSpecialty]=useState<string|null>(null)
  const [aiStudent,setAiStudent]=useState<string|null>(null),[isisDraft,setIsisDraft]=useState('')
@@ -142,11 +146,15 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
   if(mode==='signup'&&password!==confirmation){setMessage('As senhas precisam ser iguais.');setPassword('');setConfirmation('');return}
   if(mode==='signup'&&!normalizeFullName(fullName)){setMessage('Preencha seu nome completo (nome e sobrenome).');return}
   if(mode==='signup'&&!normalizeBrazilPhone(phone)){setMessage('Preencha um celular válido com DDD, por exemplo (11) 98765-4321.');return}
+  const token=botToken||undefined,usesBot=!(mode==='recover'&&codeSent)
+  if(usesBot&&antiBotOn()&&!token){setMessage('Confirme a verificação anti-robô.');return}
   await act(async()=>{
-   if(mode==='login')await controller.current!.login(email,password)
-   else if(mode==='signup'){rememberType();const started=await controller.current!.signup(email,password,{fullName,phone});setNotice(started?'Conta criada! Bem-vindo(a) ao 369 WELLNESS.':'Se a confirmação for necessária, siga as instruções no seu e-mail. Se já possui conta, use Entrar.')}
+   try{
+   if(mode==='login')await controller.current!.login(email,password,token)
+   else if(mode==='signup'){rememberType();const started=await controller.current!.signup(email,password,{fullName,phone},token);setNotice(started?'Conta criada! Bem-vindo(a) ao 369 WELLNESS.':'Se a confirmação for necessária, siga as instruções no seu e-mail. Se já possui conta, use Entrar.')}
    else if(codeSent){await controller.current!.verifyRecoveryCode(email,code);setCode('')}
-   else{await controller.current!.recover(email);setCodeSent(true);setNotice('Se o e-mail estiver cadastrado, enviamos um código de 6 dígitos. Confira também o spam/lixo eletrônico.')}
+   else{await controller.current!.recover(email,token);setCodeSent(true);setNotice('Se o e-mail estiver cadastrado, enviamos um código de 6 dígitos. Confira também o spam/lixo eletrônico.')}
+   }finally{if(usesBot)setBotReset(n=>n+1)}
   })
  }
  const profile=state.profile
@@ -269,8 +277,9 @@ export default function SupabaseAccount({redirectPath='/conta-supabase'}:{redire
     {mode==='recover'&&codeSent&&<label className="block">Código recebido no e-mail<Input inputMode="numeric" autoComplete="one-time-code" required maxLength={12} placeholder="123456" value={code} onChange={e=>setCode(e.target.value)} disabled={state.busy}/></label>}
     {mode==='recover'&&codeSent&&<p className="text-sm">Também é possível clicar no link do e-mail. <button type="button" className="underline" onClick={()=>{setCodeSent(false);setCode('');setNotice('')}}>Enviar outro código</button></p>}
     {mode==='signup'&&<p className="text-sm text-[#626274]">Ao cadastrar, você concorda com os <a className="underline" href="/termos" target="_blank" rel="noreferrer">Termos de Uso e a Política de Privacidade</a>. No primeiro acesso você confirma o aceite.</p>}
-    <Button type="submit" disabled={state.busy||!controller.current}>{mode==='login'?'Entrar':mode==='signup'?'Cadastrar':codeSent?'Confirmar código':'Enviar código'}</Button>
-   </form>{message==='Confirme seu e-mail antes de entrar.'&&<Button type="button" variant="outline" disabled={state.busy||!controller.current} onClick={()=>void act(async()=>{await controller.current!.resendConfirmation(email);setNotice('Se o cadastro estiver aguardando confirmação, um novo e-mail será enviado. Use somente o link mais recente; confira também o spam.')})}>Reenviar confirmação de e-mail</Button>}</>}
+    {!(mode==='recover'&&codeSent)&&<AntiBot key={'bot'+mode} onToken={setBotToken} resetKey={botReset}/>}
+    <Button type="submit" disabled={state.busy||!controller.current||(!(mode==='recover'&&codeSent)&&needsBot)}>{mode==='login'?'Entrar':mode==='signup'?'Cadastrar':codeSent?'Confirmar código':'Enviar código'}</Button>
+   </form>{message==='Confirme seu e-mail antes de entrar.'&&<Button type="button" variant="outline" disabled={state.busy||!controller.current||needsBot} onClick={()=>void act(async()=>{try{await controller.current!.resendConfirmation(email,botToken||undefined)}finally{setBotReset(n=>n+1)};setNotice('Se o cadastro estiver aguardando confirmação, um novo e-mail será enviado. Use somente o link mais recente; confira também o spam.')})}>Reenviar confirmação de e-mail</Button>}</>}
   {state.phase==='password_recovery'&&<form className="space-y-4" onSubmit={e=>{e.preventDefault();if(password!==confirmation){setMessage('As senhas precisam ser iguais.');setPassword('');setConfirmation('');return}void act(async()=>{await controller.current!.updateRecoveredPassword(password);chooseMode('login');setNotice('Senha atualizada. Entre novamente.')})}}><p>Defina uma nova senha com pelo menos 10 caracteres.</p><label className="block">Nova senha<PasswordInput autoComplete="new-password" required minLength={10} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)} disabled={state.busy}/></label><label className="block">Confirme a nova senha<PasswordInput autoComplete="new-password" required minLength={10} maxLength={72} value={confirmation} onChange={e=>setConfirmation(e.target.value)} disabled={state.busy}/></label><Button type="submit" disabled={state.busy||!controller.current}>Salvar nova senha</Button></form>}
   {state.phase==='profile_missing'&&<><p>Escolha o nome que deseja exibir na sua conta.</p><form className="space-y-3" onSubmit={e=>{e.preventDefault();void act(()=>controller.current!.createProfile(name))}}><label className="block">Nome<Input required maxLength={160} value={name} onChange={e=>setName(e.target.value)} disabled={state.busy}/></label><Button type="submit" disabled={state.busy}>Criar meu perfil</Button></form></>}
   {state.phase!=='signed_out'&&<div className="flex gap-3"><Button type="button" variant="outline" disabled={state.busy||!controller.current} onClick={()=>void controller.current?.refresh()}>Atualizar conta</Button><Button type="button" variant="outline" disabled={state.busy||!controller.current} onClick={logout}>Sair deste dispositivo</Button></div>}

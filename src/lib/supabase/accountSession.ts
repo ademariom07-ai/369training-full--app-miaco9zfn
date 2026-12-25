@@ -74,15 +74,16 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
   busy=true;++epoch;cancelScheduled();cleared('checking')
   try{await task();if(!disposed)await refresh()}
   catch(err){if(err instanceof Error&&err.name==='PendingApproval'){if(!disposed)await refresh().catch(()=>{});throw err}
-   const safe=err instanceof Error&&['Confira o e-mail, a senha e a confirmação do endereço antes de entrar.','Confirme seu e-mail antes de entrar.','Muitas tentativas. Aguarde alguns minutos e tente novamente.',WEAK].includes(err.message)?err.message:'Não foi possível concluir a operação.';if(!disposed)cleared(recovery?'password_recovery':'error',safe);throw Error(safe)}
+   const safe=err instanceof Error&&['Confira o e-mail, a senha e a confirmação do endereço antes de entrar.','Confirme seu e-mail antes de entrar.','Muitas tentativas. Aguarde alguns minutos e tente novamente.',WEAK,CAPTCHA].includes(err.message)?err.message:'Não foi possível concluir a operação.';if(!disposed)cleared(recovery?'password_recovery':'error',safe);throw Error(safe)}
   finally{busy=false;if(!disposed)changed({...state,busy:false})}
  }
- async function login(email:string,password:string){
+ async function login(email:string,password:string,captchaToken?:string){
   if(typeof email!=='string'||!email.trim()||email.trim().length>254||typeof password!=='string'||!password||password.length>1024)throw Error('Preencha e-mail e senha válidos.')
-  return operation(async()=>{const result=await client.auth.signInWithPassword({email:email.trim(),password});if(result.error){if(result.error.code==='email_not_confirmed')throw Error('Confirme seu e-mail antes de entrar.');if(result.error.code==='invalid_credentials')throw Error('Confira o e-mail, a senha e a confirmação do endereço antes de entrar.');if(result.error.status===429)throw Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');throw Error('Login indisponível.')}if(!result.data.session)throw Error('Login indisponível.')})
+  return operation(async()=>{const result=await client.auth.signInWithPassword({email:email.trim(),password,...(captchaToken?{options:{captchaToken}}:{})});if(result.error){if(result.error.code==='captcha_failed')throw Error(CAPTCHA);if(result.error.code==='email_not_confirmed')throw Error('Confirme seu e-mail antes de entrar.');if(result.error.code==='invalid_credentials')throw Error('Confira o e-mail, a senha e a confirmação do endereço antes de entrar.');if(result.error.status===429)throw Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');throw Error('Login indisponível.')}if(!result.data.session)throw Error('Login indisponível.')})
  }
  function mailEmail(value:string){if(typeof value!=='string'||!value.trim()||value.trim().length>254||!/^\S+@\S+\.\S+$/.test(value.trim()))throw Error('Preencha um e-mail válido.');return value.trim()}
  // Senha recusada pelo Supabase (ex.: apareceu em vazamentos conhecidos, proteção do painel de Auth).
+ const CAPTCHA='Confirme a verificação anti-robô e tente de novo.'
  const WEAK='Essa senha é fraca ou já apareceu em vazamentos na internet. Escolha outra, com pelo menos 10 caracteres.'
  function newPassword(value:string){if(typeof value!=='string'||value.length<10||value.length>72||new TextEncoder().encode(value).length>72)throw Error('Escolha uma senha válida com pelo menos 10 caracteres.')}
  function callbackUrl(){
@@ -100,7 +101,7 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
    lastMailAttempt=Date.now();await task(url)
   })
  }
- async function signup(email:string,password:string,details?:{fullName:string;phone:string}){
+ async function signup(email:string,password:string,details?:{fullName:string;phone:string},captchaToken?:string){
   const address=mailEmail(email);newPassword(password)
   // Cadastro rápido: nome e telefone vão no user_metadata; o servidor valida e cria perfil (aluno) e contato.
   let data:{full_name:string;phone:string}|undefined
@@ -112,16 +113,16 @@ export function createAccountSession(client:Client, changed:(state:AccountState)
   }
   // Retorna true quando o Supabase já abre a sessão (cadastro sem confirmação de e-mail).
   let started=false
-  await mailOperation(async url=>{const result=await client.auth.signUp({email:address,password,options:data?{emailRedirectTo:url,data}:{emailRedirectTo:url}});if(result.error){if(result.error.status===429||result.error.code==='over_email_send_rate_limit')throw Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');if(result.error.code==='weak_password'){lastMailAttempt=0;throw Error(WEAK)}throw Error('Cadastro indisponível.')}started=!!result.data.session})
+  await mailOperation(async url=>{const result=await client.auth.signUp({email:address,password,options:{emailRedirectTo:url,...(data?{data}:{}),...(captchaToken?{captchaToken}:{})}});if(result.error){if(result.error.code==='captcha_failed'){lastMailAttempt=0;throw Error(CAPTCHA)}if(result.error.status===429||result.error.code==='over_email_send_rate_limit')throw Error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');if(result.error.code==='weak_password'){lastMailAttempt=0;throw Error(WEAK)}throw Error('Cadastro indisponível.')}started=!!result.data.session})
   return started
  }
- async function resendConfirmation(email:string){
+ async function resendConfirmation(email:string,captchaToken?:string){
   const address=mailEmail(email)
-  return mailOperation(async url=>{const result=await client.auth.resend({type:'signup',email:address,options:{emailRedirectTo:url}});if(result.error)throw Error('Reenvio indisponível.')})
+  return mailOperation(async url=>{const result=await client.auth.resend({type:'signup',email:address,options:{emailRedirectTo:url,...(captchaToken?{captchaToken}:{})}});if(result.error){if(result.error.code==='captcha_failed'){lastMailAttempt=0;throw Error(CAPTCHA)}throw Error('Reenvio indisponível.')}})
  }
- async function recover(email:string){
+ async function recover(email:string,captchaToken?:string){
   const address=mailEmail(email)
-  return mailOperation(async url=>{const result=await client.auth.resetPasswordForEmail(address,{redirectTo:url});if(result.error)throw Error('Recuperação indisponível.')})
+  return mailOperation(async url=>{const result=await client.auth.resetPasswordForEmail(address,{redirectTo:url,...(captchaToken?{captchaToken}:{})});if(result.error){if(result.error.code==='captcha_failed'){lastMailAttempt=0;throw Error(CAPTCHA)}throw Error('Recuperação indisponível.')}})
  }
  // Login/cadastro com Google: o Supabase leva à tela do Google e devolve para o endereço fixo da área real.
  // A conta nasce como aluno; o nome vem do Google (full_name) pelo mesmo gatilho do cadastro rápido.
